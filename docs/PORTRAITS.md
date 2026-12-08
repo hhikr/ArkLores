@@ -20,7 +20,7 @@
 ```
 
 - 立绘名 = `<立绘>#<表情>$<服装>`。一个立绘的所有表情、服装叫它的**差分**；界面上的“一个立绘”是一个 `<立绘>`，差分归在它下面。
-- **规范写法**（库里、美术包里、代码里一律用它，与 Arkwaifu 相同）：去掉所有空白、转小写，再补全——没有 `#` 补 `#1`，没有 `$` 补 `$1`。
+- **规范写法**（库里、美术包里、代码里一律用它）：去掉所有空白、转小写，再补全——没有 `#` 补 `#1`，没有 `$` 补 `$1`。
   `char_002_amiya_1#5` → `char_002_amiya_1#5$1`。代码：`lib/core/gamedata/build/portrait_names.dart`（`SpriteName`）。
 - 通用立绘很多（一个路人立绘被几十个名字用过），“用这个立绘的说话人”照实列出、按句数排，不判断是不是同一个人（身份不由代码判断）。
 
@@ -101,21 +101,22 @@
 **两个版本**（开发者 2026-11-12）：标准版与高清版，用户在知识库页分别下载、更新、删除，两个都装了时选一个“使用中”。
 - 高清版 `arklores_story_art_hd_zh.db`，渠道文件里是 `arknights_story_art_hd`（多一个 `follows`：它旁边的标准包的 SHA-256，`min_app_build = 46`，更早的版本本来就不读这一项），清单 `variant = hd`。
 - 规格（`build_portrait_pack.py` 的 `VARIANTS`）：标准版立绘缩到高 800、WebP 80（补丁 85）；高清版不缩（上限 4096）、全部 WebP 92。
-  Arkwaifu 的原图本身不大（2026-11 实测：背景多为 1024×576，CG 多为 1600×900，立绘画布多为 1024×1024），标准包里的背景和 CG 已经是原图尺寸，高清版对它们只是少了压缩痕迹；变清楚的主要是立绘。AI 放大没有采用（开发者选了原图尺寸）。
+  上游解包原图本身不大（背景多为 1024×576，CG 多为 1600×900，立绘画布多为 1024×1024 或 1280×1280），标准包里的背景和 CG 已经是原图尺寸，高清版对它们只是少了压缩痕迹；变清楚的主要是立绘。AI 放大没有采用（开发者选了原图尺寸）。
 - App：`StoryArtVariant`；选择记在安装目录的 `arklores_story_art_in_use`（没选过是标准版）；选的那个没装时用另一个（`storyArtVariantInUseProvider`）。下载完一个版本就改用它；同时只下载一个。
 - 安装时核对清单的 `variant`（没有这一项的旧包算标准版），装错版本的包会被拒绝。
 - 两个包的组签名不同（高清版的签名带 `variant`），互相不能沿用；标准版的签名与以前一样，已发布的包照常增量。
 
 ### 3.1 来源
 
-图片来自 [Arkwaifu](https://arkwaifu.cc)（源码 MIT，图片 CC BY-NC 4.0，版权归鹰角网络）。它公开发布一个元数据 SQLite（`arkwaifu.sqlite3`），
-`narrative_image_assets` 表里 `category = 'character'` 的 `asset_id` 就是规范写法（但**保留剧本原来的大小写**，要去空白、转小写后再比），`object_key` 指向合成好的整张差分（PNG）。
-下载地址是 CDN 前缀 + **再做一次 URL 编码**的 `object_key`（key 里的 `%23` 要变成 `%2523`）。
+图片直接来自活跃维护的解包仓库 [ArknightsAssets/ArknightsAssets2](https://github.com/ArknightsAssets/ArknightsAssets2)（`cn` 分支，`assets/dyn/avg/`，图片版权归鹰角网络）。
+工具用浅层无对象克隆（`git clone --depth=1 --filter=tree:0 --no-checkout --branch cn` + `git ls-tree -r HEAD assets/dyn/avg`）获取完整文件清单与 git blob SHA（不下载全量图片、不触发 GitHub API 限流），再按需从 `raw.githubusercontent.com` 拉取 PNG 原图。
 
-- 原图约 8 GB，只下载一次存本机缓存（`build/portraits_src/`），并发不超过 4、断点续传；以后只下变了或新增的。这是别人的服务，不要反复整批下载。
-- 立绘覆盖：库 `17759cc` 的差分有 10,207 张在包里；缺的 18 张在 `avg_npc_598_1`、`avg_npc_604_1`、`char_empty_b`（共 265 句），App 退回那个立绘最常用的一张。
-- 美术：同一个元数据里 `category` 为 background / illustration / item 的图；CG 的标题与描述来自 Arkwaifu 的中文相册。同名可以在几个类别里各是一张不同的图，App 按事件种类依次找（背景：background → illustration → item；CG：illustration → background → item；特写：item → illustration → background）。
-  知识库事件里的 2,629 张图缺 2 张，缺的场景只显示标签行。
+- 立绘：`assets/dyn/avg/characters/` 下的合成 PNG（兼容 `avg_xxx#face$body.png`、`avg_xxx$body.png`、`char_xxx_1/char_xxx_5.png`、`avg_xxx/face$body.png.png` 等仓库命名，统一映射到规范写法）。
+- 场景 / CG / 特写：分别对应 `assets/dyn/avg/backgrounds/`、`assets/dyn/avg/images/`、`assets/dyn/avg/items/`。同名可以在几个类别里各是一张不同的图，App 按事件种类依次找（背景：background → illustration → item；CG：illustration → background → item；特写：item → illustration → background）。
+- **CG 中文标题与描述**：直接从 `Kengxxiao/ArknightsGameData` 的游戏数据表读取（与知识库 100% 同步，不依赖第三方相册站）：
+  - 主体画廊：`zh_CN/gamedata/excel/stage_table.json`（`cgGalleryGroups`、`cgGalleryDisplays`、`cgGalleryCgs`，含拼接 CG 的 `compositeList`）。
+  - 肉鸽与旧版活动画廊：`zh_CN/gamedata/excel/story_review_meta_table.json`（`actArchiveResData.pics`、`actArchiveData.components`）。
+- 原图只下载一次存本机缓存（`build/portraits_src/`、`build/story_art_src/`），并发不超过 4、断点续传；以后只下 `object_key` 或 `sha` 变了或新增的。服务器自动构建走 `--on-demand`，只下需要重编码的图，编完即删。
 
 ### 3.2 格式
 
@@ -125,21 +126,23 @@
 | `portrait_images` | 每张差分怎么画：`base_id` 为空 = 整张存在 `webp`；否则底图 + 补丁（`x`、`y`、补丁 WebP），补丁为空 = 与底图相同；`blank = 1` = 整张透明，什么都不画 |
 | `art_images` | 主键（`category`, `image_id`），`image_id` 与 `story_art_events.image` 相同（拼接图是带 `/` 的整串）；`width`、`height`、`solid`（缩到 64 px 宽后所有像素与平均色相差 ≤ 6）、`webp` |
 | `art_titles` | `image_id`、`title`、`description`、`group_key`（同一相册组的几张共用标题） |
-| `pack_manifest` | `pack_version=2`、`source=arkwaifu`、`source_artwork_version`、`kb_commit`、`sprite_count`、`missing_count`、`max_height`、`built_at`、`art_count`、`background_count`、`illustration_count`、`item_count`、`solid_count`、`title_count`、`art_missing_count` |
+| `pack_manifest` | `pack_version=2`、`source=arknights_assets2`、`source_artwork_version`（`ArknightsAssets2` `cn` 分支 commit）、`kb_commit`、`sprite_count`、`missing_count`、`max_height`、`built_at`、`art_count`、`background_count`、`illustration_count`、`item_count`、`solid_count`、`title_count`、`art_missing_count` |
 | `pack_groups` | 每套图的输入签名，只给打包脚本做增量用，App 不读 |
 
 美术的规格：背景宽 ≤ 1280；CG 长边 ≤ 1600（竖长图宽 ≤ 1280、高不限）；特写保留原图尺寸与透明（合成时要按原尺寸放到舞台上）；WebP 质量 80。
-拼接图：Arkwaifu 有同名的合成图就用它，没有就按 `layout` 拼（row 横排、column 竖排、grid2 两列逐行）。
+拼接图：仓库有同名的整图就用它，没有就按 `layout` 拼（row 横排、column 竖排、grid2 两列逐行）。
 
 ### 3.3 打包（`tools/portraits/`，Python + Pillow，本机跑）
 
 ```powershell
-# 按知识库的清单把缺的原图下到本机缓存（--arkwaifu-db 给一份已下载的 arkwaifu.sqlite3）
-python tools/portraits/fetch_arkwaifu.py --kb=<知识库> --cache=build/portraits_src --arkwaifu-db=<arkwaifu.sqlite3>
-# 打包立绘与美术（美术部分在 story_art.py，美术原图缓存 --art-cache，默认 build/story_art_src/；默认从 --out 处的旧包拷贝没变的套）
+# 按知识库的清单从 ArknightsAssets2（cn 分支）把缺的原图下到本机缓存
+python tools/portraits/fetch_assets.py --kb=<知识库> --cache=build/portraits_src
+# 打包立绘与美术（美术部分在 story_art.py，美术原图缓存 --art-cache，默认 build/story_art_src/；CG 标题自动从 ArknightsGameData 拉取或通过 --gamedata 指定本地目录；默认从 --out 处的旧包拷贝没变的套）
 python tools/portraits/build_portrait_pack.py --kb=<知识库> --cache=build/portraits_src --out=build/story_art/arklores_story_art_zh.db
 # 高清版（--out 默认 build/story_art/arklores_story_art_hd_zh.db）
 python tools/portraits/build_portrait_pack.py --variant=hd --kb=<知识库> --cache=build/portraits_src
+# 服务器小磁盘按需打包（不保留原图）
+python tools/portraits/build_portrait_pack.py --kb=<知识库> --cache=build/sprites --art-cache=build/art --out=build/story_art/arklores_story_art_zh.db --on-demand
 # 抽样对比原图与包里的图，出一张对照图
 python tools/portraits/check_portrait_pack.py --pack=build/story_art/arklores_story_art_zh.db --cache=build/portraits_src --sheet=<输出.png>
 ```
@@ -148,8 +151,8 @@ python tools/portraits/check_portrait_pack.py --pack=build/story_art/arklores_st
 2. 一组用同一个裁切框（所有图不透明区域外框的并集），等比缩到高 800（不放大）。
 3. 底图 = 组里句数最多的差分（WebP 质量 80）。
 4. 其余差分与底图逐像素比（RGBA 最大差 ≤ 6 算相同），不同区域的外框四边各扩 4 像素：没有不同 → 同底图；外框 ≤ 底图面积的一半 → 存补丁（质量 85）；更大 → 存整张。
-5. 整张透明 → `blank = 1`（看图片，不写名字表）。Arkwaifu 没有的不写，列进缺失报告。
-6. **增量**：每套图的签名（成员差分、各自的 `object_key` 与缓存文件大小、底图、高度）与上一个包相同的，行原样拷过来；新包写完才替换旧包。
+5. 整张透明 → `blank = 1`（看图片，不写名字表）。上游解包仓库没有的不写，列进缺失报告。
+6. **增量**：每套图的签名（成员差分、各自的 `object_key` 与 git blob SHA 或缓存文件大小、底图、高度）与上一个包相同的，行原样拷过来；新包写完才替换旧包。
    全量约 53 分钟（4 进程），知识库只多几十套时一两分钟；单元测试保证增量结果与从头打包逐字节相同。
 
 7. 美术：清单 = 知识库 `story_art_events` 里出现的全部 `image`，按 §3.2 的规格缩放、判断 `solid`；增量同样按签名拷贝没变的行。
@@ -181,7 +184,7 @@ python tools/portraits/check_portrait_pack.py --pack=build/story_art/arklores_st
 - 问答：见 §5.2。
 - 卡片上的入口（还有谁使用、剧情、干员资料）在卡片上面推入新页，卡片留着：返回回到卡片（开发者 2026-10-26）。
 - 立绘预览：名字下方一张竖长的小卡片（172×300，`portrait_preview.dart`）：整身立绘占满上部，底下是名字、句数与“更多”；下方放不下时放上方，左右留 16 px（`DESIGN.md` §3）。点外面、滚动、返回时关闭，同时只有一张。
-- 立绘卡片（开发者 2026-11-02 重做）：名字、立绘图、句数与差分张数、表情与服装号固定在上面；下面可以滚动，列出这个人的**全部立绘**，每个立绘一组（组头写句数与篇数），组里同一种服装的差分排成一行（横向懒加载，服装多于一种时写“服装 N”），选中项用 `trace` 线框；点缩略图切换大图和编号，换到别的立绘时最后几行也跟着换。从台词打开时先选中该句差分，那句的立绘排在第一组；没有立绘的台词写一句话，下面仍列这个人的立绘。最后是针对大图所示立绘的“还有谁使用了这个立绘？”、“某人用这个立绘的剧情”、有干员条目时的“干员资料”，和署名“图片：Arkwaifu（CC BY-NC 4.0）/ 鹰角网络”（全部美术同一句）。
+- 立绘卡片（开发者 2026-11-02 重做）：名字、立绘图、句数与差分张数、表情与服装号固定在上面；下面可以滚动，列出这个人的**全部立绘**，每个立绘一组（组头写句数与篇数），组里同一种服装的差分排成一行（横向懒加载，服装多于一种时写“服装 N”），选中项用 `trace` 线框；点缩略图切换大图和编号，换到别的立绘时最后几行也跟着换。从台词打开时先选中该句差分，那句的立绘排在第一组；没有立绘的台词写一句话，下面仍列这个人的立绘。最后是针对大图所示立绘的“还有谁使用了这个立绘？”、“某人用这个立绘的剧情”、有干员条目时的“干员资料”，和署名“图片：ArknightsAssets2 / 鹰角网络”（全部美术同一句）。
   2026-11-12 起缩略图默认收起，只留大图这套服装的一行，点“展开全部缩略图”才列出上面说的全部组；展开后缩略图排在卡片自己的列表里，在大图上下滑也滚动这个列表（`DESIGN.md` §3）。
   大卡片的大图和小卡片的图都能点开全屏（只画人物，放在两条栏之间、没有卡片底色），全屏里左右翻页时大卡片的选中跟着变，所在的缩略图行滚到它；缩略图只切换大卡片。“立绘的说话人”列表点一个名字仍直接进剧情列表。
 - “立绘的说话人”列表把**路过的说话人**收进底部一行（“另有 N 人出现很少，主要立绘在别处”，点开展开，编号接着排）：在这个立绘上不超过 2 句，或只在一篇里、少于 6 句（`passingCount`），且自己最常用的立绘（`speaker_names.top_group`）是别的立绘，第一名永远不收（开发者 2026-10-26）。多半是画外音、黑幕里的声音，焦点还停在舞台上的人身上；也包括身份揭晓前的“？？？”与模仿别人的说话人，所以只收起、不删，索引照旧。

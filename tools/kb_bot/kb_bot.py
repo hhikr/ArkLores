@@ -44,6 +44,7 @@ import datetime as dt
 import fcntl
 import gzip
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -62,7 +63,8 @@ UPSTREAM_API = 'https://api.github.com/repos/Kengxxiao/ArknightsGameData'
 REPO = 'hhikr/ArkLores'
 TAG = 'gamedata-channel'
 CHANNEL_URL = f'https://github.com/{REPO}/releases/download/{TAG}/gamedata_channel.json'
-ARKWAIFU_DB = 'https://arkwaifu.sgp1.cdn.digitaloceanspaces.com/arkwaifu.sqlite3'
+ASSETS_REPO = 'https://github.com/ArknightsAssets/ArknightsAssets2.git'
+ASSETS_BRANCH = 'cn'
 BACKUP_TAG = 'arklores-knowledge-base'
 KB_GZ = 'arklores_gamedata_zh.db.gz'
 KB_DB = 'arklores_gamedata_zh.db'
@@ -214,6 +216,12 @@ def pack_counts(path):
     return {key: int(manifest.get(key, 0)) for key in ('sprite_count', 'art_count', 'title_count', 'missing_count', 'art_missing_count')}
 
 
+def pack_artwork_version(path):
+    with closing(read_db(path)) as db:
+        row = db.execute("SELECT value FROM pack_manifest WHERE key='source_artwork_version'").fetchone()
+    return row[0] if row else ''
+
+
 def pack_gained(before, after):
     """Worth a 396 MB download only when it shows something it could not before."""
     return any(after[key] > before[key] for key in ('sprite_count', 'art_count', 'title_count'))
@@ -332,22 +340,73 @@ class GitHub:
         self.json('PATCH', f"{self.api}/releases/assets/{fresh['id']}", {'name': name})
 
 
+DOWNLOAD_ATTEMPTS = 5
+DOWNLOAD_BACKOFF = (5, 15, 30, 60)
+
+
 def download(url, path, sha=None, on_progress=None):
-    request = urllib.request.Request(url, headers={'User-Agent': 'arklores-kb-bot'})
-    with urllib.request.urlopen(request, timeout=300) as response, open(path, 'wb') as output:
-        total, done, shown = int(response.headers.get('Content-Length') or 0), 0, 0.0
-        while chunk := response.read(1 << 20):
-            output.write(chunk)
-            done += len(chunk)
-            if on_progress and time.monotonic() - shown > 3:
-                shown = time.monotonic()
-                on_progress(done, total)
+    path = Path(path)
+    part = path.with_name(path.name + '.part')
+    part.unlink(missing_ok=True)
+    for attempt in range(DOWNLOAD_ATTEMPTS):
+        offset = part.stat().st_size if part.exists() else 0
+        headers = {'User-Agent': 'arklores-kb-bot'}
+        if offset:
+            headers['Range'] = f'bytes={offset}-'
+        request = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=300) as response:
+                status = getattr(response, 'status', 200)
+                resumed = bool(offset and status == 206)
+                content_length = int(response.headers.get('Content-Length') or 0)
+                if resumed:
+                    done = offset
+                    total = offset + content_length if content_length else 0
+                else:
+                    done = 0
+                    total = content_length
+                shown = 0.0
+                with open(part, 'ab' if resumed else 'wb') as output:
+                    while chunk := response.read(1 << 20):
+                        output.write(chunk)
+                        done += len(chunk)
+                        if on_progress and time.monotonic() - shown > 3:
+                            shown = time.monotonic()
+                            on_progress(done, total)
+                if total and done < total:
+                    raise OSError(f'Truncated download: {done} < {total}')
+            part.replace(path)
+            break
+        except urllib.error.HTTPError as error:
+            if error.code == 416 and offset:
+                part.unlink(missing_ok=True)
+                continue
+            if 400 <= error.code < 500 and error.code not in (408, 429):
+                part.unlink(missing_ok=True)
+                raise
+            if attempt == DOWNLOAD_ATTEMPTS - 1:
+                part.unlink(missing_ok=True)
+                raise
+            print(f'download retry ({attempt + 1}/{DOWNLOAD_ATTEMPTS}): {path.name}: {error}', flush=True)
+            time.sleep(DOWNLOAD_BACKOFF[min(attempt, len(DOWNLOAD_BACKOFF) - 1)])
+        except (OSError, urllib.error.URLError, http.client.HTTPException) as error:
+            if attempt == DOWNLOAD_ATTEMPTS - 1:
+                part.unlink(missing_ok=True)
+                raise
+            print(f'download retry ({attempt + 1}/{DOWNLOAD_ATTEMPTS}): {path.name}: {error}', flush=True)
+            time.sleep(DOWNLOAD_BACKOFF[min(attempt, len(DOWNLOAD_BACKOFF) - 1)])
     if sha and sha256_of(path) != sha:
-        raise RuntimeError(f'{Path(path).name} 的 SHA-256 与渠道文件不一致')
+        path.unlink(missing_ok=True)
+        raise RuntimeError(f'{path.name} 的 SHA-256 与渠道文件不一致')
 
 
 def upstream_head():
     output = subprocess.run(['git', 'ls-remote', UPSTREAM, 'refs/heads/master'], capture_output=True, text=True, timeout=120, check=True).stdout
+    return output.split()[0]
+
+
+def assets_head():
+    output = subprocess.run(['git', 'ls-remote', ASSETS_REPO, f'refs/heads/{ASSETS_BRANCH}'], capture_output=True, text=True, timeout=120, check=True).stdout
     return output.split()[0]
 
 
@@ -713,9 +772,7 @@ class Bot:
         with gzip.open(base_gz, 'rb') as source, open(base_db, 'wb') as output:
             shutil.copyfileobj(source, output, 1 << 20)
         base_gz.unlink()
-        self.stage('下载美术元数据与已发布的高清美术包')
-        art_db = self.work / 'arkwaifu.sqlite3'
-        download(ARKWAIFU_DB, art_db, None, self.progress)
+        self.stage('下载已发布的高清美术包')
         previous = self.work / 'previous' / PACK_HD
         previous.parent.mkdir(exist_ok=True)
         download(hd['url'], previous, hd['sha256'], self.progress)
@@ -723,7 +780,7 @@ class Bot:
         out.parent.mkdir(exist_ok=True)
         self.stage('打包高清剧情美术')
         code, tail = self.tool([sys.executable, self.bin / 'portraits' / 'build_portrait_pack.py', '--variant=hd', f'--kb={base_db}', f'--cache={self.work / "sprites"}',
-                                f'--art-cache={self.work / "art"}', f'--arkwaifu-db={art_db}', f'--out={out}', f'--previous={previous}', '--on-demand', '--workers=1'], cwd=self.work)
+                                f'--art-cache={self.work / "art"}', f'--out={out}', f'--previous={previous}', '--on-demand', '--workers=1'], cwd=self.work)
         if code != 0:
             raise RuntimeError('打包退出码 %s：%s' % (code, ' / '.join(tail[-3:])))
         for name in ('sprites', 'art'):
@@ -974,9 +1031,7 @@ class Bot:
     def build_pack(self, channel, kb_path, commit, sprites, images):
         """Returns (pack path, channel fields), or (None, None) when the pack gains nothing."""
         asset = channel['arknights_story_art']
-        self.stage('下载美术元数据与已发布的美术包', f'新立绘 {sprites}，新图 {images}')
-        art_db = self.work / 'arkwaifu.sqlite3'
-        download(ARKWAIFU_DB, art_db, None, self.progress)
+        self.stage('下载已发布的美术包', f'新立绘 {sprites}，新图 {images}')
         previous_dir = self.work / 'previous'
         previous_dir.mkdir(exist_ok=True)
         previous = previous_dir / PACK
@@ -985,15 +1040,16 @@ class Bot:
         out.parent.mkdir(exist_ok=True)
         self.stage('打包剧情美术')
         code, tail = self.tool([sys.executable, self.bin / 'portraits' / 'build_portrait_pack.py', f'--kb={kb_path}', f'--cache={self.work / "sprites"}',
-                                f'--art-cache={self.work / "art"}', f'--arkwaifu-db={art_db}', f'--out={out}', f'--previous={previous}', '--on-demand', '--workers=1'], cwd=self.work)
+                                f'--art-cache={self.work / "art"}', f'--out={out}', f'--previous={previous}', '--on-demand', '--workers=1'], cwd=self.work)
         if code != 0:
             raise RuntimeError('打包退出码 %s：%s' % (code, ' / '.join(tail[-3:])))
         before, after = pack_counts(previous), pack_counts(out)
+        artwork_version = pack_artwork_version(out)
         shutil.rmtree(self.work / 'sprites', ignore_errors=True)
         shutil.rmtree(self.work / 'art', ignore_errors=True)
-        # Arkwaifu may not have a new story's images yet: come back for them.
+        # Upstream asset repo may lag behind a brand-new event: come back for missing images.
         if after['missing_count'] > before['missing_count'] or after['art_missing_count'] > before['art_missing_count']:
-            self.state['pack_pending'] = {'etag': url_etag(ARKWAIFU_DB), 'missing': after['missing_count'] + after['art_missing_count']}
+            self.state['pack_pending'] = {'assets_commit': artwork_version, 'missing': after['missing_count'] + after['art_missing_count']}
         else:
             self.state.pop('pack_pending', None)
         self.save_state()
@@ -1002,9 +1058,9 @@ class Bot:
         return out, {'sha256': sha256_of(out), 'size': out.stat().st_size, 'kb_commit': commit}
 
     def retry_pack(self, channel):
-        """Arkwaifu published new images for a pack that was missing some. True when this took the run."""
+        """ArknightsAssets2 published new images for a pack that was missing some. True when this took the run."""
         pending = self.state.get('pack_pending')
-        if not pending or url_etag(ARKWAIFU_DB) == pending.get('etag'):
+        if not pending or assets_head() == pending.get('assets_commit'):
             return False
         kb = channel['arknights']
         self.begin(kb.get('commit'), 'pack')
@@ -1094,12 +1150,6 @@ class Bot:
 
 def asset_key(kind):
     return {KB_GZ: 'arknights', PACK: 'arknights_story_art', PACK_HD: HD_KEY, EF_GZ: EF_KEY}[kind]
-
-
-def url_etag(url):
-    request = urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'arklores-kb-bot'})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return response.headers.get('ETag') or response.headers.get('Last-Modified') or ''
 
 
 def main():

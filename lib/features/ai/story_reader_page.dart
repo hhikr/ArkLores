@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/gamedata/game.dart';
@@ -25,7 +26,12 @@ import '../../core/library/story_art.dart';
 import '../../core/userdata/library_ref.dart';
 import '../../core/userdata/user_data_provider.dart';
 import '../../core/userdata/user_data_store.dart'
-    show UserDataStore, readingEndDwell, readingEndLines, reanchorLine;
+    show
+        BookmarkEntry,
+        UserDataStore,
+        readingEndDwell,
+        readingEndLines,
+        reanchorLine;
 import '../../shared/l10n/l10n.dart';
 import '../../shared/providers/bars_provider.dart';
 import '../../shared/providers/settings_provider.dart';
@@ -49,6 +55,7 @@ import '../library/reading_text.dart'
 import '../library/story_art_viewer.dart';
 import 'reader_story_art.dart';
 import 'speaker_highlight.dart';
+import 'story_bookmarks_sheet.dart';
 import 'story_contents_sheet.dart';
 import 'story_find_sheet.dart';
 import 'story_labels_provider.dart';
@@ -232,6 +239,10 @@ class _StoryReaderPageState extends ConsumerState<_StoryReaderBody>
   /// The names to underline in the lines, and what finds them there.
   List<String>? _names;
   SpeakerMatcher? _nameMatcher;
+  String? _collectionId;
+  String _storyTitle = '';
+  Map<int, BookmarkEntry> _bookmarksByLine = const {};
+  int? _activeLineIndex;
 
   /// Positions of the section lines that follow one of the same kind.
   Set<int> _quietSections = const {};
@@ -930,25 +941,40 @@ class _StoryReaderPageState extends ConsumerState<_StoryReaderBody>
           ),
         )
         .valueOrNull;
+    final entry =
+        ref.watch(storyCatalogEntryProvider(widget.storyId)).valueOrNull;
+    _collectionId = entry?.collectionId;
+    final bookmarks =
+        ref.watch(storyBookmarksProvider(widget.storyId)).valueOrNull ??
+            const <BookmarkEntry>[];
+    _bookmarksByLine = {for (final b in bookmarks) b.lineIndex: b};
     // Watched here, not in the list's item builder (which runs at layout).
     _speakersTappable = gameOfId(widget.storyId) == Game.arknights &&
         ref.watch(hasPortraitIndexProvider).valueOrNull == true;
     final names = _speakersTappable
-        ? ref.watch(highlightNamesProvider).valueOrNull
+        ? ref
+            .watch(
+              storyHighlightNamesProvider(
+                (
+                  storyId: widget.storyId,
+                  collectionId: _collectionId,
+                ),
+              ),
+            )
+            .valueOrNull
         : null;
     if (!identical(names, _names)) {
       _names = names;
       _nameMatcher =
           names == null || names.isEmpty ? null : SpeakerMatcher(names);
     }
-    final entry =
-        ref.watch(storyCatalogEntryProvider(widget.storyId)).valueOrNull;
     final fallback = fallbackStoryLabel(widget.storyId);
     final cut = fallback.indexOf(' · ');
     final collection = entry?.collectionLabel ??
         (cut < 0 ? fallback : fallback.substring(0, cut));
     final chapter =
         entry?.chapterLabel ?? (cut < 0 ? '' : fallback.substring(cut + 3));
+    _storyTitle = chapter.isEmpty ? collection : '$collection · $chapter';
     final canJump = _cited || _resume != null;
     // An Endfield mission's own description heads its story: the mission
     // opens straight in the reader, without a page that would show it.
@@ -1082,6 +1108,20 @@ class _StoryReaderPageState extends ConsumerState<_StoryReaderBody>
                           );
                         },
                       ),
+                    ToolRow(
+                      key: const ValueKey('story-reader-bookmarks'),
+                      icon: Icons.bookmarks_sharp,
+                      label: _bookmarksByLine.isEmpty
+                          ? context.t.bookmarksInStory
+                          : context.t.bookmarksInStoryCount(
+                              _bookmarksByLine.length,
+                            ),
+                      theme: theme,
+                      onTap: () {
+                        setState(() => _toolsOpen = false);
+                        _openBookmarksSheet();
+                      },
+                    ),
                     if (_speakersTappable)
                       ToolRow(
                         key: const ValueKey('story-reader-name-links'),
@@ -1127,15 +1167,7 @@ class _StoryReaderPageState extends ConsumerState<_StoryReaderBody>
           return GestureDetector(
             key: const ValueKey('story-reader-blank-tap'),
             behavior: HitTestBehavior.translucent,
-            onTap: () {
-              if (_toolsOpen) {
-                setState(() => _toolsOpen = false);
-              } else if (_scrub.value) {
-                setState(() => _scrub.value = false);
-              } else {
-                _dock.tapped(ref, canHide: true);
-              }
-            },
+            onTap: _handleBlankTap,
             child: _text(theme, collection, chapter, range, synopsis),
           );
         },
@@ -2125,6 +2157,163 @@ class _StoryReaderPageState extends ConsumerState<_StoryReaderBody>
     );
   }
 
+  Future<void> _openBookmarksSheet() async {
+    final list = _bookmarksByLine.values.toList()
+      ..sort((a, b) => a.lineIndex.compareTo(b.lineIndex));
+    await showStoryBookmarksSheet(
+      context,
+      storyTitle: _storyTitle,
+      bookmarks: list,
+      onJump: _jumpToLine,
+      onEditNote: _editBookmarkEntryNote,
+      onDelete: _deleteBookmarkEntry,
+    );
+  }
+
+  Future<void> _jumpToLine(int lineIndex) async {
+    if (!mounted) return;
+    await Navigator.of(context).pushReplacement(
+      smoothPageRoute<void>(
+        frosted: widget.portraitOrigin == PortraitOrigin.materials,
+        builder: (_) => StoryReaderPage(
+          storyId: widget.storyId,
+          portraitOrigin: widget.portraitOrigin,
+          highlightStart: lineIndex,
+          highlightEnd: lineIndex,
+        ),
+      ),
+    );
+  }
+
+  void _handleBlankTap() {
+    if (_toolsOpen) {
+      setState(() => _toolsOpen = false);
+    } else if (_scrub.value) {
+      setState(() => _scrub.value = false);
+    } else {
+      _dock.tapped(ref, canHide: true);
+    }
+  }
+
+  void _openLineActions(
+    StoryLineEntry line,
+    String speaker,
+    Offset globalPosition, {
+    bool longPress = false,
+  }) {
+    if (longPress) {
+      HapticFeedback.mediumImpact();
+    } else {
+      HapticFeedback.selectionClick();
+    }
+    setState(() => _activeLineIndex = line.lineIndex);
+    final existing = _bookmarksByLine[line.lineIndex];
+    final cleanText = withPlaceholders(line.content, _nickname);
+    showLineActionCard(
+      context,
+      anchor: nameCardAnchor(globalPosition),
+      bookmarked: existing != null,
+      hasNote: existing?.hasNote ?? false,
+      onClose: () {
+        if (mounted && _activeLineIndex == line.lineIndex) {
+          setState(() => _activeLineIndex = null);
+        }
+      },
+      onToggleBookmark: () => existing == null
+          ? _addBookmark(line, speaker, cleanText)
+          : _deleteBookmarkEntry(existing),
+      onEditNote: () => _editLineNote(line, speaker, cleanText, existing),
+      onCopy: () {
+        final payload = speaker.isEmpty ? cleanText : '$speaker: $cleanText';
+        Clipboard.setData(ClipboardData(text: payload));
+        showToast(context, context.t.bookmarkCopied);
+      },
+    );
+  }
+
+  Future<void> _addBookmark(
+    StoryLineEntry line,
+    String speaker,
+    String cleanText,
+  ) async {
+    final store = await ref.read(userDataStoreProvider.future);
+    final saved = await store.saveBookmark(
+      item: LibraryRef.story(widget.storyId),
+      title: _storyTitle,
+      lineIndex: line.lineIndex,
+      speaker: speaker,
+      snippet: cleanText,
+    );
+    invalidateBookmarks(ref, widget.storyId);
+    if (!mounted) return;
+    showToast(
+      context,
+      context.t.bookmarkAdded,
+      action: SnackBarAction(
+        label: context.t.bookmarkAddNote,
+        onPressed: () => _editBookmarkEntryNote(saved),
+      ),
+    );
+  }
+
+  Future<void> _editLineNote(
+    StoryLineEntry line,
+    String speaker,
+    String cleanText,
+    BookmarkEntry? existing,
+  ) async {
+    final note = await showBookmarkNoteDialog(
+      context,
+      linePreview: cleanText,
+      speaker: speaker,
+      initialNote: existing?.note ?? '',
+    );
+    if (note == null) return;
+    final store = await ref.read(userDataStoreProvider.future);
+    await store.saveBookmark(
+      item: LibraryRef.story(widget.storyId),
+      title: _storyTitle,
+      lineIndex: line.lineIndex,
+      speaker: speaker,
+      snippet: cleanText,
+      note: note,
+    );
+    invalidateBookmarks(ref, widget.storyId);
+    if (mounted) showToast(context, context.t.bookmarkNoteSaved);
+  }
+
+  Future<void> _editBookmarkEntryNote(BookmarkEntry entry) async {
+    final note = await showBookmarkNoteDialog(
+      context,
+      linePreview: entry.snippet,
+      speaker: entry.speaker,
+      initialNote: entry.note,
+    );
+    if (note == null) return;
+    final store = await ref.read(userDataStoreProvider.future);
+    await store.updateBookmarkNote(entry.id, note);
+    invalidateBookmarks(ref, widget.storyId);
+    if (mounted) showToast(context, context.t.bookmarkNoteSaved);
+  }
+
+  Future<void> _deleteBookmarkEntry(BookmarkEntry entry) async {
+    final store = await ref.read(userDataStoreProvider.future);
+    await store.deleteBookmark(entry.id);
+    invalidateBookmarks(ref, widget.storyId);
+    if (!mounted) return;
+    showToast(
+      context,
+      context.t.bookmarkRemoved,
+      action: SnackBarAction(
+        label: context.t.bookmarkUndo,
+        onPressed: () async {
+          await store.restoreBookmark(entry);
+          invalidateBookmarks(ref, widget.storyId);
+        },
+      ),
+    );
+  }
+
   Widget _line(
     AppThemeTokens theme,
     StoryLineEntry line, {
@@ -2137,87 +2326,172 @@ class _StoryReaderPageState extends ConsumerState<_StoryReaderBody>
     final narration = speaker.isEmpty;
     final plain = narration && !italicNarration;
     final kindTag = _kindTag(line.kind);
-    final row = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (showName)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 2),
-                  child: _speakerName(theme, line, speaker),
-                ),
-              if (kindTag != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 2),
-                  child: Text(
-                    kindTag,
-                    style: theme.label(color: theme.textMuted),
+    final bookmark = _bookmarksByLine[line.lineIndex];
+    final selected = _activeLineIndex == line.lineIndex;
+    final row = GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPressStart: (details) => _openLineActions(
+        line,
+        speaker,
+        details.globalPosition,
+        longPress: true,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (showName)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: _speakerName(theme, line, speaker),
+                  ),
+                if (kindTag != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Text(
+                      kindTag,
+                      style: theme.label(color: theme.textMuted),
+                    ),
+                  ),
+                GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTapUp: (details) {
+                    if (_toolsOpen || _scrub.value || _dockAway.value) {
+                      _handleBlankTap();
+                      return;
+                    }
+                    _openLineActions(line, speaker, details.globalPosition);
+                  },
+                  child: NameLinkedText(
+                    withPlaceholders(line.content, nickname),
+                    matcher: _nameMatcher,
+                    underline: theme.accentPrimary,
+                    onName: (name, anchor) => showPortraitPreview(
+                      context,
+                      anchor: anchor,
+                      speaker: name,
+                      origin: widget.portraitOrigin,
+                      storyId: widget.storyId,
+                      collectionId: _collectionId,
+                    ),
+                    onHold: (name, anchor) =>
+                        showBlockNameCard(context, name: name, anchor: anchor),
+                    style: readingStyle(
+                      theme,
+                      size: narration && !plain ? 15.5 : 16.5,
+                      color: narration && !plain
+                          ? theme.textSecondary
+                          : theme.textPrimary,
+                    ).copyWith(
+                      fontStyle: narration && !plain
+                          ? FontStyle.italic
+                          : FontStyle.normal,
+                      height: 1.8,
+                    ),
                   ),
                 ),
-              NameLinkedText(
-                withPlaceholders(line.content, nickname),
-                matcher: _nameMatcher,
-                underline: theme.accentPrimary,
-                onName: (name, anchor) => showPortraitPreview(
-                  context,
-                  anchor: anchor,
-                  speaker: name,
-                  origin: widget.portraitOrigin,
-                ),
-                onHold: (name, anchor) =>
-                    showBlockNameCard(context, name: name, anchor: anchor),
-                style: readingStyle(
-                  theme,
-                  size: narration && !plain ? 15.5 : 16.5,
-                  color: narration && !plain
-                      ? theme.textSecondary
-                      : theme.textPrimary,
-                ).copyWith(
-                  fontStyle:
-                      narration && !plain ? FontStyle.italic : FontStyle.normal,
-                  height: 1.8,
-                ),
+                if (bookmark != null && bookmark.hasNote)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: GestureDetector(
+                      onTap: () => _editBookmarkEntryNote(bookmark),
+                      child: Container(
+                        key: ValueKey('line-bookmark-note-${line.lineIndex}'),
+                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+                        decoration: BoxDecoration(
+                          color: theme.cardSurface,
+                          border: Border(
+                            left: BorderSide(color: theme.trace, width: 2),
+                          ),
+                        ),
+                        child: Text(
+                          bookmark.note,
+                          style: theme.text(13, color: theme.textSecondary),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 32,
+            child: Padding(
+              padding: EdgeInsets.only(
+                top: showName ? 24 : (kindTag != null ? 20 : 6),
               ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        SizedBox(
-          width: 32,
-          child: Padding(
-            padding: EdgeInsets.only(
-              top: showName ? 24 : (kindTag != null ? 20 : 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${(line.shownIndex ?? line.lineIndex) + 1}',
+                    textAlign: TextAlign.right,
+                    style: theme.field(
+                      color: bookmark != null
+                          ? theme.textPrimary
+                          : theme.textMuted,
+                      size: 12,
+                    ),
+                  ),
+                  if (bookmark != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Icon(
+                        Icons.bookmark_sharp,
+                        key: ValueKey('line-bookmark-mark-${line.lineIndex}'),
+                        size: 14,
+                        color: theme.accentText,
+                      ),
+                    ),
+                ],
+              ),
             ),
-            child: Text(
-              '${(line.shownIndex ?? line.lineIndex) + 1}',
-              textAlign: TextAlign.right,
-              style: theme.field(color: theme.textMuted, size: 12),
-            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
     final target = _speakerKeys[line.lineIndex];
     final content = showName && target != null
         ? PortraitSpeakerTarget(target: target, child: row)
         : row;
-    if (!marked) return content;
-    // The rail stands in the margin, so the marked line stays in line with
-    // the others.
+    if (!marked && bookmark == null && !selected) return content;
+    // The rail stands in the margin, so the marked/bookmarked line stays in
+    // line with the others; tapping adds a translucent highlight tint without
+    // drawing a blue left rail.
     return Stack(
       clipBehavior: Clip.none,
       children: [
+        if (selected)
+          Positioned(
+            left: -6,
+            right: -6,
+            top: -4,
+            bottom: -4,
+            child: IgnorePointer(
+              child: ColoredBox(
+                key: ValueKey('story-line-selected-${line.lineIndex}'),
+                color: theme.accentPrimary.withValues(
+                  alpha: theme.isDark ? 0.10 : 0.14,
+                ),
+              ),
+            ),
+          ),
         content,
-        Positioned(
-          left: -8,
-          top: 0,
-          bottom: 0,
-          width: traceRailWidth,
-          child: ColoredBox(color: theme.trace),
-        ),
+        if (marked || bookmark != null)
+          Positioned(
+            left: -8,
+            top: 0,
+            bottom: 0,
+            width: traceRailWidth,
+            child: ColoredBox(
+              color: marked ? theme.trace : theme.accentPrimary,
+            ),
+          ),
       ],
     );
   }

@@ -6,8 +6,8 @@ Run: python -I -m unittest discover -s tools/portraits -p test_portrait_pack.py
 import contextlib
 from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
-import io
 import http.client
+import io
 import json
 from pathlib import Path
 import sqlite3
@@ -17,12 +17,12 @@ import unittest
 import urllib.error
 from unittest.mock import patch
 
-from PIL import Image, ImageDraw, ImageChops
+from PIL import Image, ImageChops, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_portrait_pack import build, difference_box
-from check_portrait_pack import reconstruct, check
-from fetch_arkwaifu import Downloader, asset_url, fetch, png_path
+from check_portrait_pack import check, reconstruct
+from fetch_assets import Downloader, asset_url, fetch, parse_character_keys, parse_ls_tree, png_path
 
 
 class PortraitPackTest(unittest.TestCase):
@@ -72,6 +72,7 @@ class PortraitPackTest(unittest.TestCase):
             self.add(f'unit#{face}$1', image)
         with closing(sqlite3.connect(self.run_build())) as db:
             self.assertEqual(db.execute('SELECT count(*) FROM portrait_bases').fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT value FROM pack_manifest WHERE key='source'").fetchone()[0], 'arknights_assets2')
             rows = db.execute('SELECT * FROM portrait_images ORDER BY sprite').fetchall()
             self.assertIsNone(rows[0][7])
             for row, x in zip(rows[1:], (20, 60)):
@@ -110,7 +111,6 @@ class PortraitPackTest(unittest.TestCase):
         with patch('build_portrait_pack.prepare_group', wraps=__import__('build_portrait_pack').prepare_group) as encode:
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                # A thread pool so the patched function is the one called.
                 with patch('build_portrait_pack.ProcessPoolExecutor', ThreadPoolExecutor):
                     stats = build(self.kb, self.cache, first)
         self.assertEqual([call.args[1] for call in encode.call_args_list], [('grow', 1)])
@@ -120,7 +120,6 @@ class PortraitPackTest(unittest.TestCase):
                 rows = db.execute(f"SELECT * FROM {table} WHERE {'base_id' if table == 'portrait_bases' else 'sprite'} LIKE 'keep%' ORDER BY 1").fetchall()
                 self.assertEqual(rows, [r for r in before[table] if r[0].startswith('keep')])
             self.assertEqual(db.execute("SELECT count(*) FROM portrait_images WHERE sprite LIKE 'grow%'").fetchone()[0], 2)
-        # The same result as building from nothing.
         fresh = self.run_build('fresh.db', previous=self.root / 'none.db')
         with closing(sqlite3.connect(first)) as a, closing(sqlite3.connect(fresh)) as b:
             for table in ('portrait_bases', 'portrait_images', 'pack_groups'):
@@ -144,14 +143,12 @@ class PortraitPackTest(unittest.TestCase):
         standard = self.run_build('standard.db')
         with closing(sqlite3.connect(standard)) as db:
             self.assertEqual(db.execute('SELECT width, height FROM portrait_bases').fetchone(), (720, 800))
-            # Signatures as before there were two packs, so built packs stay reusable.
             self.assertNotIn('variant', json.loads(db.execute('SELECT signature FROM pack_groups').fetchone()[0]))
             self.assertEqual(db.execute("SELECT value FROM pack_manifest WHERE key='variant'").fetchone()[0], 'standard')
         with patch('build_portrait_pack.ProcessPoolExecutor', ThreadPoolExecutor), \
                 patch('build_portrait_pack.prepare_group', wraps=__import__('build_portrait_pack').prepare_group) as encode, \
                 contextlib.redirect_stdout(io.StringIO()):
             stats = build(self.kb, self.cache, self.root / 'hd.db', previous=standard, variant='hd')
-        # Nothing copied from a standard pack into an HD one.
         self.assertEqual(stats['reused_groups'], 0)
         self.assertEqual(encode.call_args_list[0].args[3:], (4096, 92, 92))
         with closing(sqlite3.connect(self.root / 'hd.db')) as db:
@@ -180,13 +177,41 @@ class PortraitPackTest(unittest.TestCase):
         self.assertEqual(result['same']['count'], 1)
         self.assertTrue((self.root / 'sheet.png').is_file())
 
-    def test_url_double_encoding(self):
-        self.assertEqual(asset_url('ART/x/composition/character/avg_1_1%231%241.png'), 'https://arkwaifu.sgp1.cdn.digitaloceanspaces.com/ART/x/composition/character/avg_1_1%25231%25241.png')
+    def test_asset_url_encodes_hash_and_dollar(self):
+        self.assertEqual(
+            asset_url('assets/dyn/avg/characters/avg_003_kalts_1/avg_003_kalts_1#1$1.png', 'deadbeef'),
+            'https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/deadbeef/assets/dyn/avg/characters/avg_003_kalts_1/avg_003_kalts_1%231%241.png',
+        )
+
+    def test_parse_character_keys_handles_all_repo_naming_patterns(self):
+        self.assertIn('avg_003_kalts_1#1$1', parse_character_keys('avg_003_kalts_1/avg_003_kalts_1#1$1.png'))
+        self.assertIn('avg_202_demkni_1#1$1', parse_character_keys('avg_202_demkni_1$1.png'))
+        self.assertIn('char_002_amiya_1#5$1', parse_character_keys('char_002_amiya_1/char_002_amiya_5.png'))
+        self.assertIn('char_456_ash_1#2$1', parse_character_keys('char_456_ash_1/char_456_ash_1_2.png'))
+        self.assertIn('char_017_homura_3#4$1', parse_character_keys('char_017_homura_3/char_017_homura_4.png'))
+        self.assertIn('avg_4155_talr_1#10$2', parse_character_keys('avg_4155_talr_1/10$2.png.png'))
+        self.assertIn('avg_npc_135#1$1', parse_character_keys('avg_npc_135/avg_npc_135_1#1.png'))
+        self.assertIn('avg_npc_135_1#1$1', parse_character_keys('avg_npc_135/avg_npc_135_1#1.png'))
+
+    def test_parse_ls_tree_builds_complete_catalog(self):
+        ls_out = '\n'.join([
+            '100644 blob aaa111\tassets/dyn/avg/characters/avg_003_kalts_1/avg_003_kalts_1#1$1.png',
+            '100644 blob bbb222\tassets/dyn/avg/backgrounds/21_g1_room.png',
+            '100644 blob ccc333\tassets/dyn/avg/images/071_mini01.png',
+            '100644 blob ddd444\tassets/dyn/avg/items/cgitem_41_i12_1.png',
+            '100644 blob eee555\tassets/dyn/avg/animatedkv/ignore.atlas',
+        ])
+        cat = parse_ls_tree(ls_out, 'commit123')
+        self.assertEqual(cat['commit'], 'commit123')
+        self.assertEqual(cat['characters']['avg_003_kalts_1#1$1'], {'object_key': 'assets/dyn/avg/characters/avg_003_kalts_1/avg_003_kalts_1#1$1.png', 'sha': 'aaa111'})
+        self.assertEqual(cat['art']['background']['21_g1_room']['sha'], 'bbb222')
+        self.assertEqual(cat['art']['illustration']['071_mini01']['sha'], 'ccc333')
+        self.assertEqual(cat['art']['item']['cgitem_41_i12_1']['sha'], 'ddd444')
 
     def test_retry_intervals_and_global_throttle(self):
         downloader = Downloader()
         error = urllib.error.HTTPError('https://example.invalid', 503, 'busy', {}, None)
-        with patch('fetch_arkwaifu.urllib.request.urlopen', side_effect=error) as request, patch('fetch_arkwaifu.time.sleep') as sleep, patch.object(downloader, 'wait'), contextlib.redirect_stdout(io.StringIO()):
+        with patch('fetch_assets.urllib.request.urlopen', side_effect=error) as request, patch('fetch_assets.time.sleep') as sleep, patch.object(downloader, 'wait'), contextlib.redirect_stdout(io.StringIO()):
             self.assertFalse(downloader.download('https://example.invalid', self.root / 'asset.png', 3))
         self.assertEqual(request.call_count, 4)
         self.assertEqual([call.args[0] for call in sleep.call_args_list], [5, 15, 45])
@@ -197,7 +222,7 @@ class PortraitPackTest(unittest.TestCase):
     def test_download_validates_size_and_replaces_part(self):
         downloader = Downloader()
         destination = self.root / 'asset.png'
-        with patch('fetch_arkwaifu.urllib.request.urlopen', side_effect=lambda *args, **kwargs: io.BytesIO(b'png')), patch('fetch_arkwaifu.time.sleep') as sleep, contextlib.redirect_stdout(io.StringIO()):
+        with patch('fetch_assets.urllib.request.urlopen', side_effect=lambda *args, **kwargs: io.BytesIO(b'png')), patch('fetch_assets.time.sleep') as sleep, contextlib.redirect_stdout(io.StringIO()):
             self.assertFalse(downloader.download('https://example.invalid', destination, 4))
             self.assertFalse(destination.exists())
             self.assertTrue(downloader.download('https://example.invalid', destination, 3))
@@ -210,7 +235,7 @@ class PortraitPackTest(unittest.TestCase):
         Path(str(destination) + '.part').write_bytes(b'ab')
         response = io.BytesIO(b'cd')
         response.status = 206
-        with patch('fetch_arkwaifu.urllib.request.urlopen', return_value=response) as request:
+        with patch('fetch_assets.urllib.request.urlopen', return_value=response) as request:
             self.assertTrue(Downloader().download('https://example.invalid', destination, 4))
         self.assertEqual(destination.read_bytes(), b'abcd')
         self.assertEqual(request.call_args.args[0].get_header('Range'), 'bytes=2-')
@@ -218,22 +243,21 @@ class PortraitPackTest(unittest.TestCase):
     def test_truncated_http_response_is_retried(self):
         downloader = Downloader()
         destination = self.root / 'asset.png'
-        with patch('fetch_arkwaifu.urllib.request.urlopen', side_effect=[http.client.IncompleteRead(b'p', 2), io.BytesIO(b'png')]), patch('fetch_arkwaifu.time.sleep') as sleep, contextlib.redirect_stdout(io.StringIO()):
+        with patch('fetch_assets.urllib.request.urlopen', side_effect=[http.client.IncompleteRead(b'p', 2), io.BytesIO(b'png')]), patch('fetch_assets.time.sleep') as sleep, contextlib.redirect_stdout(io.StringIO()):
             self.assertTrue(downloader.download('https://example.invalid', destination, 3))
         sleep.assert_called_once_with(5)
 
     def test_fetch_resume_and_missing(self):
         self.add('unit#1$1', Image.new('RGBA', (10, 10), 'white'))
         self.add('absent#1$1', None)
-        size = png_path(self.cache, 'unit#1$1').stat().st_size
-        source = self.root / 'source.db'
-        with closing(sqlite3.connect(source)) as db:
-            db.executescript("CREATE TABLE unit_versions(unit TEXT, res_version TEXT); INSERT INTO unit_versions VALUES ('artwork', 'fixture'); CREATE TABLE narrative_image_assets(category TEXT, asset_id TEXT, object_key TEXT, size INTEGER, width INTEGER, height INTEGER);")
-            # Arkwaifu keeps the script's spelling; the knowledge base's is canonical.
-            db.execute("INSERT INTO narrative_image_assets VALUES ('character', 'Unit #1$1', 'key', ?, 10, 10)", (size,))
-            db.commit()
-        with patch('fetch_arkwaifu.Downloader.download') as download, patch('fetch_arkwaifu.ThreadPoolExecutor', wraps=ThreadPoolExecutor) as pool, contextlib.redirect_stdout(io.StringIO()):
-            result = fetch(self.kb, self.cache, source, workers=10)
+        catalog = {
+            'commit': 'fixture',
+            'characters': {'unit#1$1': {'object_key': 'assets/dyn/avg/characters/unit/unit#1$1.png', 'sha': 'sha1'}},
+            'art': {'background': {}, 'illustration': {}, 'item': {}},
+        }
+        (self.cache / 'index.json').write_text(json.dumps({'artwork_version': 'fixture', 'sprites': {'unit#1$1': catalog['characters']['unit#1$1']}}))
+        with patch('fetch_assets.Downloader.download') as download, patch('fetch_assets.ThreadPoolExecutor', wraps=ThreadPoolExecutor) as pool, contextlib.redirect_stdout(io.StringIO()):
+            result = fetch(self.kb, self.cache, catalog, workers=10)
         download.assert_not_called()
         pool.assert_called_once_with(max_workers=4)
         self.assertEqual(result['skipped'], 1)
@@ -242,20 +266,13 @@ class PortraitPackTest(unittest.TestCase):
         index = json.loads((self.cache / 'index.json').read_text())
         self.assertEqual(list(index['sprites']), ['unit#1$1'])
 
-        def replacement(url, destination, expected):
-            destination.write_bytes(b'x' * expected)
+        def replacement(url, destination, expected=None):
+            destination.write_bytes(b'pngdata')
             return True
 
-        png_path(self.cache, 'unit#1$1').write_bytes(b'bad')
-        with patch('fetch_arkwaifu.Downloader.download', side_effect=replacement) as download, contextlib.redirect_stdout(io.StringIO()):
-            result = fetch(self.kb, self.cache, source)
-        self.assertEqual(result['downloaded'], 1)
-        download.assert_called_once()
-
-        index['sprites']['unit#1$1']['object_key'] = 'old-key'
-        (self.cache / 'index.json').write_text(json.dumps(index))
-        with patch('fetch_arkwaifu.Downloader.download', side_effect=replacement) as download, contextlib.redirect_stdout(io.StringIO()):
-            result = fetch(self.kb, self.cache, source)
+        catalog['characters']['unit#1$1']['sha'] = 'sha2'
+        with patch('fetch_assets.Downloader.download', side_effect=replacement) as download, contextlib.redirect_stdout(io.StringIO()):
+            result = fetch(self.kb, self.cache, catalog)
         self.assertEqual(result['downloaded'], 1)
         download.assert_called_once()
 
@@ -279,7 +296,8 @@ class StoryArtTest(unittest.TestCase):
                 noise = Image.new('RGBA', (100, 100), (20, 30, 40, 254))
                 self.assertEqual(resize_art(noise, category).mode, 'RGB')
                 corner = noise.copy()
-                for i in range(99): corner.putpixel((i, 0), (20, 30, 40, 0))
+                for i in range(99):
+                    corner.putpixel((i, 0), (20, 30, 40, 0))
                 self.assertEqual(resize_art(corner, category).mode, 'RGB')
                 corner.putpixel((99, 0), (20, 30, 40, 0))
                 self.assertEqual(resize_art(corner, category).mode, 'RGB')
@@ -310,114 +328,169 @@ class StoryArtTest(unittest.TestCase):
         self.assertEqual(solid(image), 0)
 
     def test_art_requests_prefers_composite_and_reports_missing(self):
-        from fetch_arkwaifu import art_requests
+        from fetch_assets import art_requests
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            kb, source = root / 'kb', root / 'source'
+            kb = Path(temp) / 'kb'
             with closing(sqlite3.connect(kb)) as db:
                 db.executescript("CREATE TABLE story_art_events(image, layout, kind); INSERT INTO story_art_events(image,layout) VALUES ('a/b','row'),('c/d','column'),('c/d','row'),('c/d','row'),('absent',NULL);")
-            with closing(sqlite3.connect(kb)) as db:
                 db.execute("UPDATE story_art_events SET kind='background'")
                 db.commit()
-            with closing(sqlite3.connect(source)) as db:
-                db.executescript("CREATE TABLE narrative_image_assets(asset_id, category, object_key, size, width, height); INSERT INTO narrative_image_assets VALUES (' A / B ','background','composite',1,1,1),('C','background','c',1,1,1),('D','background','d',1,1,1);")
+            catalog = {
+                'commit': 'fixture',
+                'characters': {},
+                'art': {
+                    'background': {
+                        'a/b': {'asset_id': 'a/b', 'category': 'background', 'object_key': 'composite', 'sha': 's1'},
+                        'c': {'asset_id': 'c', 'category': 'background', 'object_key': 'c', 'sha': 's2'},
+                        'd': {'asset_id': 'd', 'category': 'background', 'object_key': 'd', 'sha': 's3'},
+                    },
+                    'illustration': {},
+                    'item': {},
+                },
+            }
             with contextlib.redirect_stdout(io.StringIO()):
-                assets, missing, layouts = art_requests(kb, source)
+                assets, missing, layouts = art_requests(kb, catalog)
             self.assertEqual(set(assets), {'background:a/b', 'background:c', 'background:d'})
-            self.assertEqual(assets['background:a/b']['asset_id'], ' A / B ')
             self.assertEqual(missing, ['background:absent'])
             self.assertEqual(layouts['background:c/d']['layout'], 'row')
 
     def test_categories_follow_event_and_fallback(self):
-        from fetch_arkwaifu import art_requests
+        from fetch_assets import art_requests
         with tempfile.TemporaryDirectory() as temp:
-            kb, source = Path(temp) / 'kb', Path(temp) / 'source'
+            kb = Path(temp) / 'kb'
             with closing(sqlite3.connect(kb)) as db:
                 db.executescript("CREATE TABLE story_art_events(image, layout, kind); INSERT INTO story_art_events VALUES ('scene',NULL,'background'),('scene',NULL,'cg'),('scene',NULL,'item'),('fallback',NULL,'cg');")
-            with closing(sqlite3.connect(source)) as db:
-                db.executescript("CREATE TABLE narrative_image_assets(asset_id, category, object_key, size, width, height); INSERT INTO narrative_image_assets VALUES ('scene','background','bg',1,1,1),('scene','illustration','cg',1,1,1),('fallback','item','item',1,1,1);")
-            assets, missing, images = art_requests(kb, source)
+            catalog = {
+                'commit': 'fixture',
+                'characters': {},
+                'art': {
+                    'background': {'scene': {'asset_id': 'scene', 'category': 'background', 'object_key': 'bg', 'sha': 's1'}},
+                    'illustration': {'scene': {'asset_id': 'scene', 'category': 'illustration', 'object_key': 'cg', 'sha': 's2'}},
+                    'item': {'fallback': {'asset_id': 'fallback', 'category': 'item', 'object_key': 'item', 'sha': 's3'}},
+                },
+            }
+            assets, missing, images = art_requests(kb, catalog)
             self.assertEqual(set(assets), {'background:scene', 'illustration:scene', 'item:fallback'})
             self.assertEqual(set(images), {'background:scene', 'illustration:scene', 'item:fallback'})
             self.assertEqual(missing, [])
 
     def test_art_incremental_matches_fresh(self):
-        from story_art import add_art
         from build_portrait_pack import encode
+        from fetch_assets import art_path
+        from story_art import add_art
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            kb, source, cache = root / 'kb', root / 'source', root / 'cache'
-            from fetch_arkwaifu import art_path
+            kb, cache = root / 'kb', root / 'cache'
             art_path(cache, 'background', 'scene').parent.mkdir(parents=True)
             Image.new('RGBA', (16, 8), 'black').save(art_path(cache, 'background', 'scene'))
-            (cache / 'index.json').write_text(json.dumps({'assets': {'background:scene': {'category': 'background', 'object_key': 'x'}}, 'images': {'background:scene': {'category': 'background', 'image_id': 'scene', 'parts': ['scene'], 'layout': None}}}), encoding='utf-8')
+            (cache / 'index.json').write_text(json.dumps({'assets': {'background:scene': {'category': 'background', 'object_key': 'x', 'sha': 's1'}}, 'images': {'background:scene': {'category': 'background', 'image_id': 'scene', 'parts': ['scene'], 'layout': None}}}), encoding='utf-8')
             with closing(sqlite3.connect(kb)) as db:
                 db.execute('CREATE TABLE story_art_events(image, layout)')
                 db.execute("INSERT INTO story_art_events VALUES ('scene', NULL)")
                 db.commit()
-            with closing(sqlite3.connect(source)) as db:
-                db.executescript('CREATE TABLE gallery_groups(locale, gallery_id, group_id, position, name, description); CREATE TABLE gallery_narrative_asset_references(locale, gallery_id, group_id, position, asset_id);')
+            gamedata = {'stage_table': {}, 'story_review_meta_table': {}}
+
             def output():
                 db = sqlite3.connect(':memory:')
                 db.executescript('CREATE TABLE art_images(category, image_id, width, height, solid, webp); CREATE TABLE art_titles(image_id, title, description, group_key); CREATE TABLE pack_groups(base_id, signature);')
                 return db
+
             first, incremental, fresh = output(), output(), output()
-            self.addCleanup(first.close); self.addCleanup(incremental.close); self.addCleanup(fresh.close)
-            add_art(first, None, {}, kb, cache, source, encode)
+            self.addCleanup(first.close)
+            self.addCleanup(incremental.close)
+            self.addCleanup(fresh.close)
+            add_art(first, None, {}, kb, cache, gamedata, encode)
             signatures = dict(first.execute('SELECT * FROM pack_groups'))
             with patch('story_art.resize_art', side_effect=AssertionError('should reuse')):
-                add_art(incremental, first, signatures, kb, cache, source, encode)
-            add_art(fresh, None, {}, kb, cache, source, encode)
-            legacy = {key: value.replace('\"spec\": 5', '\"spec\": 4') for key, value in signatures.items()}
+                add_art(incremental, first, signatures, kb, cache, gamedata, encode)
+            add_art(fresh, None, {}, kb, cache, gamedata, encode)
+            legacy = {key: value.replace('"spec": 5', '"spec": 4') for key, value in signatures.items()}
             self.assertNotEqual(legacy, signatures)
             changed = output()
             self.addCleanup(changed.close)
             with patch('story_art.resize_art', wraps=__import__('story_art').resize_art) as resize:
-                add_art(changed, first, legacy, kb, cache, source, encode)
+                add_art(changed, first, legacy, kb, cache, gamedata, encode)
                 self.assertEqual(resize.call_count, 1)
             for table in ('art_images', 'art_titles', 'pack_groups'):
                 self.assertEqual(incremental.execute(f'SELECT * FROM {table}').fetchall(), fresh.execute(f'SELECT * FROM {table}').fetchall())
 
     def test_two_categories_keep_distinct_images_and_alpha(self):
-        from fetch_arkwaifu import art_path
-        from story_art import add_art
         from build_portrait_pack import encode
+        from fetch_assets import art_path
+        from story_art import add_art
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp); kb, source, cache = root / 'kb', root / 'source', root / 'cache'
+            root = Path(temp)
+            kb, cache = root / 'kb', root / 'cache'
             assets, images = {}, {}
             for category, color in [('background', 'white'), ('illustration', (255, 0, 0, 0))]:
-                path = art_path(cache, category, 'scene'); path.parent.mkdir(parents=True, exist_ok=True)
+                path = art_path(cache, category, 'scene')
+                path.parent.mkdir(parents=True, exist_ok=True)
                 Image.new('RGBA', (8, 8), color).save(path)
                 key = category + ':scene'
-                assets[key] = {'object_key': key}
+                assets[key] = {'object_key': key, 'sha': category}
                 images[key] = {'category': category, 'image_id': 'scene', 'parts': ['scene'], 'layout': None}
             (cache / 'index.json').write_text(json.dumps({'assets': assets, 'images': images}), encoding='utf-8')
             with closing(sqlite3.connect(kb)) as db:
                 db.execute('CREATE TABLE story_art_events(image, kind, layout)')
-            with closing(sqlite3.connect(source)) as db:
-                db.executescript("CREATE TABLE gallery_groups(locale, gallery_id, group_id, position, name, description); CREATE TABLE gallery_narrative_asset_references(locale, gallery_id, group_id, position, asset_id); INSERT INTO gallery_groups VALUES('CN','g','a',0,'title','desc'); INSERT INTO gallery_narrative_asset_references VALUES('CN','g','a',0,'scene');")
-            db = sqlite3.connect(':memory:'); self.addCleanup(db.close)
+            gamedata = {
+                'stage_table': {
+                    'cgGalleryGroups': {'setId_test': {'storySetId': 'setId_test', 'displays': ['cgId_test_1']}},
+                    'cgGalleryDisplays': {'cgId_test_1': {'displayId': 'cgId_test_1', 'cgList': ['scene'], 'displayName': 'title', 'displayDesc': 'desc'}},
+                    'cgGalleryCgs': {'scene': {'cgId': 'scene', 'compositeList': None}},
+                },
+                'story_review_meta_table': {},
+            }
+            db = sqlite3.connect(':memory:')
+            self.addCleanup(db.close)
             db.executescript('CREATE TABLE art_images(category, image_id, width, height, solid, webp, PRIMARY KEY(category,image_id)); CREATE TABLE art_titles(image_id PRIMARY KEY, title, description, group_key); CREATE TABLE pack_groups(base_id PRIMARY KEY, signature);')
-            add_art(db, None, {}, kb, cache, source, encode)
+            add_art(db, None, {}, kb, cache, gamedata, encode)
             rows = db.execute('SELECT category, webp FROM art_images ORDER BY category').fetchall()
             self.assertEqual([row[0] for row in rows], ['background', 'illustration'])
             with Image.open(io.BytesIO(rows[1][1])) as image:
                 self.assertLess(image.convert('RGBA').getchannel('A').getextrema()[0], 255)
-            self.assertEqual(db.execute('SELECT count(*) FROM art_titles').fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT * FROM art_titles').fetchall(), [('scene', 'title', 'desc', 'setid_test/cgid_test_1')])
 
-    def test_titles_split_and_lowest_position(self):
+    def test_titles_reads_stage_table_composites_and_legacy_archive(self):
         from story_art import titles
         with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / 'db'
-            with closing(sqlite3.connect(path)) as db:
-                db.executescript("""CREATE TABLE gallery_groups(locale, gallery_id, group_id, position, name, description);
-                    CREATE TABLE gallery_narrative_asset_references(locale, gallery_id, group_id, position, asset_id);
-                    INSERT INTO gallery_groups VALUES ('CN','a','one',3,'late','late desc'), ('CN','b','two',1,'early','desc');
-                    INSERT INTO gallery_narrative_asset_references VALUES ('CN','a','one',0,'A/B'), ('CN','b','two',0,'A/B');""")
-                db.commit()
-            result = titles(path)
-            for key in ('a', 'b', 'a/b'):
-                self.assertEqual(result[key], ('early', 'desc', 'b/two'))
+            excel = Path(temp) / 'zh_CN' / 'gamedata' / 'excel'
+            excel.mkdir(parents=True)
+            (excel / 'stage_table.json').write_text(json.dumps({
+                'cgGalleryGroups': {
+                    'setId_mainline_2_6': {'storySetId': 'setId_mainline_2_6', 'displays': ['cgId_mainline_2_6_10']},
+                },
+                'cgGalleryDisplays': {
+                    'cgId_mainline_2_6_10': {
+                        'displayId': 'cgId_mainline_2_6_10',
+                        'cgList': ['50_g21_1'],
+                        'displayName': '拓开前路',
+                        'displayDesc': '维娜知道自己该怎么做。',
+                    },
+                },
+                'cgGalleryCgs': {
+                    '50_g21_1': {
+                        'cgId': '50_g21_1',
+                        'compositeType': 'VERTICAL',
+                        'compositeList': [{'cgId': '50_g21_1'}, {'cgId': '50_g21_2'}],
+                    },
+                },
+            }, ensure_ascii=False), encoding='utf-8')
+            (excel / 'story_review_meta_table.json').write_text(json.dumps({
+                'actArchiveResData': {
+                    'pics': {
+                        'pic_rogue_1_34': {'id': 'pic_rogue_1_34', 'desc': '落幕', 'assetPath': '24_RL01', 'picDescription': '欢庆吧！'},
+                    },
+                },
+                'actArchiveData': {
+                    'components': {
+                        'rogue_1': {'pic': {'pics': {'pic_rogue_1_34': {'picId': 'pic_rogue_1_34', 'picSortId': 38}}}},
+                    },
+                },
+            }, ensure_ascii=False), encoding='utf-8')
+            result = titles(temp)
+            for key in ('50_g21_1', '50_g21_2', '50_g21_1/50_g21_2'):
+                self.assertEqual(result[key], ('拓开前路', '维娜知道自己该怎么做。', 'setid_mainline_2_6/cgid_mainline_2_6_10'))
+            self.assertEqual(result['24_rl01'], ('落幕', '欢庆吧！', 'rogue_1/pic_rogue_1_34'))
 
 
 class StoryArtLayersTest(unittest.TestCase):

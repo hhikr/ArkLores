@@ -173,7 +173,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get bookmarksEmpty => '还没有书签';
+  String get bookmarksEmpty => '还没有添加书签。阅读剧情时长按任意一行台词即可标记。';
 
   @override
   String get bookmarksEmptyDesc => '保存你想稍后回看的 Wiki 页面。';
@@ -517,9 +517,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get shelfMiniStory => '故事集';
-
-  @override
-  String get shelfBranchline => '插曲';
 
   @override
   String get shelfMemory => '干员';
@@ -1548,6 +1545,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get librarySortWords => '字数';
 
   @override
+  String get librarySortStoryline => '故事线';
+
+  @override
+  String get storylineOther => '其他故事';
+
+  @override
+  String get storylinePrequel => '前置';
+
+  @override
+  String get storylineSequel => '后续';
+
+  @override
+  String get storylineContinuousHint => '按时间先后串联阅读';
+
+  @override
+  String get storylineDiscreteHint => '相对独立的主题故事';
+
+  @override
   String get collectionArtSpoilerTitle => '可能有剧透';
 
   @override
@@ -1904,7 +1919,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get storyArtPackCancel => '取消';
 
   @override
-  String get storyArtCredit => '图片：Arkwaifu（CC BY-NC 4.0）/ 鹰角网络';
+  String get storyArtCredit => '图片：ArknightsAssets2 / 鹰角网络';
 
   @override
   String get storyArtPackEndfield => '终末地的剧情没有美术数据。';
@@ -2112,5 +2127,85 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String artGalleryCounts(int portraits, int backgrounds, int cgs) {
     return '立绘 $portraits 套 · 背景 $backgrounds · CG $cgs';
+  }
+
+  @override
+  String get appBackAgainToExit => '再按一次退出 ArkLores';
+
+  @override
+  String get portraitScopeStory => '本篇立绘';
+
+  @override
+  String get portraitScopeCollection => '本故事集立绘';
+
+  @override
+  String portraitScopeCount(int count) {
+    return '本故事集 $count 套';
+  }
+
+  @override
+  String get bookmarksStoryEmpty => '本篇还没有书签。长按任意一行台词即可添加。';
+
+  @override
+  String get bookmarksInStory => '本篇书签';
+
+  @override
+  String bookmarksInStoryCount(int count) {
+    return '本篇书签（$count）';
+  }
+
+  @override
+  String get bookmarkAdd => '添加书签';
+
+  @override
+  String get bookmarkRemove => '移除书签';
+
+  @override
+  String get bookmarkAdded => '已添加书签';
+
+  @override
+  String get bookmarkRemoved => '已移除书签';
+
+  @override
+  String get bookmarkUndo => '撤销';
+
+  @override
+  String get bookmarkAddNote => '写批注';
+
+  @override
+  String get bookmarkEditNote => '编辑批注';
+
+  @override
+  String get bookmarkNoteHint => '记下想法或考据线索（可留空）';
+
+  @override
+  String get bookmarkNoteSaved => '批注已保存';
+
+  @override
+  String get bookmarkCopyLine => '复制此行';
+
+  @override
+  String get bookmarkCopied => '已复制';
+
+  @override
+  String get bookmarkSearchHint => '搜索书签内容、批注或篇名';
+
+  @override
+  String get bookmarkClearAll => '清空';
+
+  @override
+  String bookmarkClearConfirm(int count) {
+    return '清空全部 $count 条书签？';
+  }
+
+  @override
+  String get bookmarkExportMaterial => '转存为我的资料';
+
+  @override
+  String get bookmarkExported => '已保存到我的资料';
+
+  @override
+  String bookmarkCount(int count) {
+    return '$count 条书签';
   }
 }

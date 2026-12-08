@@ -13,7 +13,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageStat
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_portrait_pack import load_group
-from fetch_arkwaifu import readonly, art_path, art_key
+from fetch_assets import readonly, art_path, art_key
 from story_art import compose, resize_art
 
 

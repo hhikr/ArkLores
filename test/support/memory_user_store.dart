@@ -10,6 +10,7 @@ class MemoryUserStore extends UserDataStore {
 
   final Map<String, ReadingEntry> rows = {};
   final Map<String, UserMaterial> items = {};
+  final Map<String, BookmarkEntry> bookmarks = {};
   var _tick = 0;
 
   DateTime _now() => DateTime(2026, 10, 5).add(Duration(minutes: _tick++));
@@ -106,6 +107,100 @@ class MemoryUserStore extends UserDataStore {
     items.remove(id);
     rows.remove(LibraryRef.user(id).toString());
   }
+
+  @override
+  Future<BookmarkEntry> saveBookmark({
+    required LibraryRef item,
+    required String title,
+    required int lineIndex,
+    required String speaker,
+    required String snippet,
+    String? note,
+  }) async {
+    final now = _now();
+    final refKey = item.toString();
+    BookmarkEntry? existing;
+    for (final b in bookmarks.values) {
+      if (b.ref == refKey && b.lineIndex == lineIndex) {
+        existing = b;
+        break;
+      }
+    }
+    final id = existing?.id ?? 'b${bookmarks.length + 1}';
+    final entry = BookmarkEntry(
+      id: id,
+      ref: refKey,
+      title: title,
+      lineIndex: lineIndex,
+      speaker: speaker.trim(),
+      snippet: snippet.trim(),
+      note: note != null ? note.trim() : (existing?.note ?? ''),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    );
+    bookmarks[id] = entry;
+    return entry;
+  }
+
+  @override
+  Future<void> restoreBookmark(BookmarkEntry entry) async {
+    bookmarks[entry.id] = entry;
+  }
+
+  @override
+  Future<void> updateBookmarkNote(String id, String note) async {
+    final old = bookmarks[id];
+    if (old == null) return;
+    bookmarks[id] = BookmarkEntry(
+      id: old.id,
+      ref: old.ref,
+      title: old.title,
+      lineIndex: old.lineIndex,
+      speaker: old.speaker,
+      snippet: old.snippet,
+      note: note.trim(),
+      createdAt: old.createdAt,
+      updatedAt: _now(),
+    );
+  }
+
+  @override
+  Future<void> deleteBookmark(String id) async => bookmarks.remove(id);
+
+  @override
+  Future<void> deleteBookmarkAt(LibraryRef item, int lineIndex) async {
+    final refKey = item.toString();
+    bookmarks.removeWhere((_, b) => b.ref == refKey && b.lineIndex == lineIndex);
+  }
+
+  @override
+  Future<void> clearBookmarks() async => bookmarks.clear();
+
+  @override
+  Future<List<BookmarkEntry>> bookmarksFor(LibraryRef item) async {
+    final refKey = item.toString();
+    return [
+      for (final b in bookmarks.values)
+        if (b.ref == refKey) b,
+    ]..sort((a, b) => a.lineIndex.compareTo(b.lineIndex));
+  }
+
+  @override
+  Future<List<BookmarkEntry>> allBookmarks({String query = ''}) async {
+    final q = query.trim().toLowerCase();
+    return [
+      for (final b in bookmarks.values)
+        if (q.isEmpty ||
+            b.title.toLowerCase().contains(q) ||
+            b.speaker.toLowerCase().contains(q) ||
+            b.snippet.toLowerCase().contains(q) ||
+            b.note.toLowerCase().contains(q))
+          b,
+    ]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  }
+
+  @override
+  Future<int> bookmarkCount() async => bookmarks.length;
 
   @override
   Future<void> close() async {}

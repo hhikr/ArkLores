@@ -174,7 +174,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get bookmarksEmpty => 'No bookmarks yet';
+  String get bookmarksEmpty =>
+      'No bookmarks yet. Long-press any line in the reader to mark it.';
 
   @override
   String get bookmarksEmptyDesc => 'Save Wiki pages you want to revisit later.';
@@ -536,9 +537,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shelfMiniStory => 'Story collections';
-
-  @override
-  String get shelfBranchline => 'Interludes';
 
   @override
   String get shelfMemory => 'Operators';
@@ -1617,6 +1615,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get librarySortWords => 'Length';
 
   @override
+  String get librarySortStoryline => 'Storyline';
+
+  @override
+  String get storylineOther => 'Other Stories';
+
+  @override
+  String get storylinePrequel => 'Prequel';
+
+  @override
+  String get storylineSequel => 'Sequel';
+
+  @override
+  String get storylineContinuousHint => 'Chronological story arc';
+
+  @override
+  String get storylineDiscreteHint => 'Standalone themed stories';
+
+  @override
   String get collectionArtSpoilerTitle => 'May contain spoilers';
 
   @override
@@ -1990,7 +2006,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get storyArtPackCancel => 'Cancel';
 
   @override
-  String get storyArtCredit => 'Images: Arkwaifu (CC BY-NC 4.0) / Hypergryph';
+  String get storyArtCredit => 'Images: ArknightsAssets2 / Hypergryph';
 
   @override
   String get storyArtPackEndfield => 'Endfield stories have no art data.';
@@ -2203,5 +2219,86 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String artGalleryCounts(int portraits, int backgrounds, int cgs) {
     return '$portraits portrait sets · $backgrounds backgrounds · $cgs CGs';
+  }
+
+  @override
+  String get appBackAgainToExit => 'Press back again to exit ArkLores';
+
+  @override
+  String get portraitScopeStory => 'In this story';
+
+  @override
+  String get portraitScopeCollection => 'In this collection';
+
+  @override
+  String portraitScopeCount(int count) {
+    return '$count sets here';
+  }
+
+  @override
+  String get bookmarksStoryEmpty =>
+      'No bookmarks in this story. Long-press any line to add one.';
+
+  @override
+  String get bookmarksInStory => 'Story bookmarks';
+
+  @override
+  String bookmarksInStoryCount(int count) {
+    return 'Story bookmarks ($count)';
+  }
+
+  @override
+  String get bookmarkAdd => 'Bookmark';
+
+  @override
+  String get bookmarkRemove => 'Remove bookmark';
+
+  @override
+  String get bookmarkAdded => 'Bookmarked';
+
+  @override
+  String get bookmarkRemoved => 'Bookmark removed';
+
+  @override
+  String get bookmarkUndo => 'Undo';
+
+  @override
+  String get bookmarkAddNote => 'Add note';
+
+  @override
+  String get bookmarkEditNote => 'Edit note';
+
+  @override
+  String get bookmarkNoteHint => 'Add a thought or lore note (optional)';
+
+  @override
+  String get bookmarkNoteSaved => 'Note saved';
+
+  @override
+  String get bookmarkCopyLine => 'Copy line';
+
+  @override
+  String get bookmarkCopied => 'Copied';
+
+  @override
+  String get bookmarkSearchHint => 'Search bookmarks, notes, or titles';
+
+  @override
+  String get bookmarkClearAll => 'Clear';
+
+  @override
+  String bookmarkClearConfirm(int count) {
+    return 'Clear all $count bookmarks?';
+  }
+
+  @override
+  String get bookmarkExportMaterial => 'Save to My Materials';
+
+  @override
+  String get bookmarkExported => 'Saved to My Materials';
+
+  @override
+  String bookmarkCount(int count) {
+    return '$count bookmarks';
   }
 }

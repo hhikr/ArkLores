@@ -28,6 +28,7 @@ import 'gamedata_db_validator.dart';
 import 'gamedata_schema.dart';
 import 'source/arknights_source_client.dart';
 import 'story_catalog_importer.dart';
+import 'storyline_importer.dart';
 import 'update_report.dart';
 
 /// Thrown when the user cancels a running build.
@@ -169,6 +170,7 @@ class GameDataBuildService {
       _checkCancel(shouldCancel);
       await _refreshStoryCatalog(db, sourceDir);
       await importer.entryImporter.rebuildDerived();
+      await _refreshStorylines(db, sourceDir);
       _checkCancel(shouldCancel);
       await stats.refreshFrom(db);
       await writeGamedataManifest(db, countManifest(stats));
@@ -230,6 +232,7 @@ class GameDataBuildService {
       }
       await _refreshStoryCatalog(db, sourceDir);
       await importer.entryImporter.rebuildDerived();
+      await _refreshStorylines(db, sourceDir);
       _checkCancel(shouldCancel);
       await stats.refreshFrom(db);
       await writeGamedataManifest(db, {
@@ -346,6 +349,10 @@ class GameDataBuildService {
   /// tree without the review table keeps the DB's existing catalog.
   Future<void> _refreshStoryCatalog(Database db, Directory sourceDir) =>
       importStoryCatalog(db, sourceDir);
+
+  /// Rebuilds the optional official storylines from `stage_table.json`.
+  Future<void> _refreshStorylines(Database db, Directory sourceDir) =>
+      importStorylines(db, sourceDir);
 
   Future<bool> _isCurrentSchema(String dbPath) async {
     Database? db;

@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 
+import 'library_ref.dart';
 import 'user_data_store.dart';
 
 /// The app's user database, in `<documents>/userdata/` — a different
@@ -46,3 +47,35 @@ final readingPageProvider =
   final store = await ref.watch(userDataStoreProvider.future);
   return store.recent(limit: historyPageSize, offset: page * historyPageSize);
 });
+
+/// Total number of saved line bookmarks across the library.
+final bookmarkCountProvider = FutureProvider.autoDispose<int>((ref) async {
+  final store = await ref.watch(userDataStoreProvider.future);
+  return store.bookmarkCount();
+});
+
+/// All saved line bookmarks, newest updated first.
+final allBookmarksProvider =
+    FutureProvider.autoDispose<List<BookmarkEntry>>((ref) async {
+  final store = await ref.watch(userDataStoreProvider.future);
+  return store.allBookmarks();
+});
+
+/// Line bookmarks in one story, ordered by line index.
+final storyBookmarksProvider = FutureProvider.autoDispose
+    .family<List<BookmarkEntry>, String>((ref, storyId) async {
+  final store = await ref.watch(userDataStoreProvider.future);
+  return store.bookmarksFor(LibraryRef.story(storyId));
+});
+
+/// Invalidates bookmark providers after a change.
+void invalidateBookmarks(WidgetRef ref, [String? storyId]) {
+  ref
+    ..invalidate(bookmarkCountProvider)
+    ..invalidate(allBookmarksProvider);
+  if (storyId != null) {
+    ref.invalidate(storyBookmarksProvider(storyId));
+  } else {
+    ref.invalidate(storyBookmarksProvider);
+  }
+}

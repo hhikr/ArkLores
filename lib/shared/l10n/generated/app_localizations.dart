@@ -413,7 +413,7 @@ abstract class AppLocalizations {
   /// No description provided for @bookmarksEmpty.
   ///
   /// In en, this message translates to:
-  /// **'No bookmarks yet'**
+  /// **'No bookmarks yet. Long-press any line in the reader to mark it.'**
   String get bookmarksEmpty;
 
   /// No description provided for @bookmarksEmptyDesc.
@@ -1039,12 +1039,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Story collections'**
   String get shelfMiniStory;
-
-  /// No description provided for @shelfBranchline.
-  ///
-  /// In en, this message translates to:
-  /// **'Interludes'**
-  String get shelfBranchline;
 
   /// No description provided for @shelfMemory.
   ///
@@ -2846,6 +2840,42 @@ abstract class AppLocalizations {
   /// **'Length'**
   String get librarySortWords;
 
+  /// No description provided for @librarySortStoryline.
+  ///
+  /// In en, this message translates to:
+  /// **'Storyline'**
+  String get librarySortStoryline;
+
+  /// No description provided for @storylineOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other Stories'**
+  String get storylineOther;
+
+  /// No description provided for @storylinePrequel.
+  ///
+  /// In en, this message translates to:
+  /// **'Prequel'**
+  String get storylinePrequel;
+
+  /// No description provided for @storylineSequel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sequel'**
+  String get storylineSequel;
+
+  /// No description provided for @storylineContinuousHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Chronological story arc'**
+  String get storylineContinuousHint;
+
+  /// No description provided for @storylineDiscreteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Standalone themed stories'**
+  String get storylineDiscreteHint;
+
   /// No description provided for @collectionArtSpoilerTitle.
   ///
   /// In en, this message translates to:
@@ -3497,7 +3527,7 @@ abstract class AppLocalizations {
   /// No description provided for @storyArtCredit.
   ///
   /// In en, this message translates to:
-  /// **'Images: Arkwaifu (CC BY-NC 4.0) / Hypergryph'**
+  /// **'Images: ArknightsAssets2 / Hypergryph'**
   String get storyArtCredit;
 
   /// No description provided for @storyArtPackEndfield.
@@ -3847,6 +3877,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{portraits} portrait sets · {backgrounds} backgrounds · {cgs} CGs'**
   String artGalleryCounts(int portraits, int backgrounds, int cgs);
+
+  /// No description provided for @appBackAgainToExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Press back again to exit ArkLores'**
+  String get appBackAgainToExit;
+
+  /// No description provided for @portraitScopeStory.
+  ///
+  /// In en, this message translates to:
+  /// **'In this story'**
+  String get portraitScopeStory;
+
+  /// No description provided for @portraitScopeCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'In this collection'**
+  String get portraitScopeCollection;
+
+  /// No description provided for @portraitScopeCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} sets here'**
+  String portraitScopeCount(int count);
+
+  /// No description provided for @bookmarksStoryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No bookmarks in this story. Long-press any line to add one.'**
+  String get bookmarksStoryEmpty;
+
+  /// No description provided for @bookmarksInStory.
+  ///
+  /// In en, this message translates to:
+  /// **'Story bookmarks'**
+  String get bookmarksInStory;
+
+  /// No description provided for @bookmarksInStoryCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Story bookmarks ({count})'**
+  String bookmarksInStoryCount(int count);
+
+  /// No description provided for @bookmarkAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmark'**
+  String get bookmarkAdd;
+
+  /// No description provided for @bookmarkRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove bookmark'**
+  String get bookmarkRemove;
+
+  /// No description provided for @bookmarkAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmarked'**
+  String get bookmarkAdded;
+
+  /// No description provided for @bookmarkRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmark removed'**
+  String get bookmarkRemoved;
+
+  /// No description provided for @bookmarkUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get bookmarkUndo;
+
+  /// No description provided for @bookmarkAddNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Add note'**
+  String get bookmarkAddNote;
+
+  /// No description provided for @bookmarkEditNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit note'**
+  String get bookmarkEditNote;
+
+  /// No description provided for @bookmarkNoteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a thought or lore note (optional)'**
+  String get bookmarkNoteHint;
+
+  /// No description provided for @bookmarkNoteSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Note saved'**
+  String get bookmarkNoteSaved;
+
+  /// No description provided for @bookmarkCopyLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy line'**
+  String get bookmarkCopyLine;
+
+  /// No description provided for @bookmarkCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get bookmarkCopied;
+
+  /// No description provided for @bookmarkSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search bookmarks, notes, or titles'**
+  String get bookmarkSearchHint;
+
+  /// No description provided for @bookmarkClearAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get bookmarkClearAll;
+
+  /// No description provided for @bookmarkClearConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all {count} bookmarks?'**
+  String bookmarkClearConfirm(int count);
+
+  /// No description provided for @bookmarkExportMaterial.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to My Materials'**
+  String get bookmarkExportMaterial;
+
+  /// No description provided for @bookmarkExported.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to My Materials'**
+  String get bookmarkExported;
+
+  /// No description provided for @bookmarkCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} bookmarks'**
+  String bookmarkCount(int count);
 }
 
 class _AppLocalizationsDelegate

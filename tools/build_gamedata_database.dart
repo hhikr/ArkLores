@@ -21,6 +21,7 @@ import 'package:arklores/core/gamedata/build/arknights_importer.dart';
 import 'package:arklores/core/gamedata/build/gamedata_build_service.dart';
 import 'package:arklores/core/gamedata/build/gamedata_schema.dart';
 import 'package:arklores/core/gamedata/build/story_catalog_importer.dart';
+import 'package:arklores/core/gamedata/build/storyline_importer.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -79,6 +80,17 @@ Future<void> main(List<String> args) async {
 
     // 0.11: owners, story entries and the bindings derived from them.
     await importer.entryImporter.rebuildDerived();
+
+    // Official storylines (曲谱 / 乐章, optional tables).
+    final storylines =
+        await importStorylines(db, Directory(cfg.arknightsSource));
+    stdout.writeln(
+      storylines == null
+          ? 'Storylines: skipped (no storylines in stage_table.json)'
+          : 'Storylines: ${storylines.storylines} lines, '
+              '${storylines.nodes} nodes, '
+              '${storylines.matchedCollections} matched collections',
+    );
 
     await stats.refreshFrom(db);
     await writeGamedataManifest(db, countManifest(stats));

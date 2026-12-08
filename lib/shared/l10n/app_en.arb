@@ -177,7 +177,6 @@
   "shelfActivity": "Other events",
   "shelfSideStory": "Side Story",
   "shelfMiniStory": "Story collections",
-  "shelfBranchline": "Interludes",
   "shelfMemory": "Operators",
   "shelfRoguelike": "Integrated Strategies",
   "shelfSandbox": "Sandbox",
@@ -533,6 +532,12 @@
   "@libraryWordCount": {"placeholders": {"n": {"type": "String"}}},
   "librarySortTime": "Time",
   "librarySortWords": "Length",
+  "librarySortStoryline": "Storyline",
+  "storylineOther": "Other Stories",
+  "storylinePrequel": "Prequel",
+  "storylineSequel": "Sequel",
+  "storylineContinuousHint": "Chronological story arc",
+  "storylineDiscreteHint": "Standalone themed stories",
   "collectionArtSpoilerTitle": "May contain spoilers",
   "collectionArtSpoilerBody": "These pictures come from the stories and may give away what you have not read yet.",
   "collectionArtSpoilerGo": "Continue",
@@ -720,7 +725,7 @@
   "storyArtPackUpdate": "Update",
   "storyArtPackDelete": "Delete",
   "storyArtPackCancel": "Cancel",
-  "storyArtCredit": "Images: Arkwaifu (CC BY-NC 4.0) / Hypergryph",
+  "storyArtCredit": "Images: ArknightsAssets2 / Hypergryph",
   "storyArtPackEndfield": "Endfield stories have no art data.",
   "storyArtPackDeleteConfirm": "Delete the downloaded story art pack? You can download it again later.",
   "storyArtPackError": "The story art pack operation failed. Please retry.",
@@ -886,6 +891,52 @@
       "cgs": {
         "type": "int"
       }
+    }
+  },
+  "appBackAgainToExit": "Press back again to exit ArkLores",
+  "portraitScopeStory": "In this story",
+  "portraitScopeCollection": "In this collection",
+  "portraitScopeCount": "{count} sets here",
+  "@portraitScopeCount": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "bookmarksTitle": "Bookmarks",
+  "bookmarksEmpty": "No bookmarks yet. Long-press any line in the reader to mark it.",
+  "bookmarksStoryEmpty": "No bookmarks in this story. Long-press any line to add one.",
+  "bookmarksInStory": "Story bookmarks",
+  "bookmarksInStoryCount": "Story bookmarks ({count})",
+  "@bookmarksInStoryCount": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "bookmarkAdd": "Bookmark",
+  "bookmarkRemove": "Remove bookmark",
+  "bookmarkAdded": "Bookmarked",
+  "bookmarkRemoved": "Bookmark removed",
+  "bookmarkUndo": "Undo",
+  "bookmarkAddNote": "Add note",
+  "bookmarkEditNote": "Edit note",
+  "bookmarkNoteHint": "Add a thought or lore note (optional)",
+  "bookmarkNoteSaved": "Note saved",
+  "bookmarkCopyLine": "Copy line",
+  "bookmarkCopied": "Copied",
+  "bookmarkSearchHint": "Search bookmarks, notes, or titles",
+  "bookmarkClearAll": "Clear",
+  "bookmarkClearConfirm": "Clear all {count} bookmarks?",
+  "@bookmarkClearConfirm": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "bookmarkExportMaterial": "Save to My Materials",
+  "bookmarkExported": "Saved to My Materials",
+  "bookmarkCount": "{count} bookmarks",
+  "@bookmarkCount": {
+    "placeholders": {
+      "count": {"type": "int"}
     }
   }
 }

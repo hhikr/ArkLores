@@ -18,16 +18,21 @@ import '../gamedata/story_coverage_models.dart'
 part 'library_search.dart';
 
 /// Shelves are the collection kinds of the entry layer.
+/// Intermezzi (`branchline` in older databases) are merged into `sidestory`.
 const List<String> shelfKinds = [
   'main',
   'sidestory',
   'ministory',
-  'branchline',
   'activity',
   'memory',
   'roguelike',
   'sandbox',
 ];
+
+/// Collection kinds stored in SQLite that belong to [shelf]: `sidestory`
+/// includes legacy `branchline` rows from older databases.
+List<String> shelfKindsForQuery(String shelf) =>
+    shelf == 'sidestory' ? const ['sidestory', 'branchline'] : [shelf];
 
 /// 0.12: Endfield's shelves in order (kinds without the ef/ namespace;
 /// the build writes the same list, endfieldShelfKinds).
@@ -473,11 +478,13 @@ Future<bool> hasEntryLayer(DatabaseExecutor db) async =>
 /// The shelves with their counts, in [shelfKinds] order; shelves without a
 /// collection are left out. [codexTypes] is the shelf of free entries.
 Future<List<ShelfSummary>> shelfSummaries(DatabaseExecutor db) async {
+  const kindExpr =
+      "CASE WHEN c.kind = 'branchline' THEN 'sidestory' ELSE c.kind END";
   final rows = await db.rawQuery(
-    'SELECT c.kind AS kind, COUNT(DISTINCT COALESCE(c.parent_id, c.id)) AS collections, '
+    'SELECT $kindExpr AS kind, COUNT(DISTINCT COALESCE(c.parent_id, c.id)) AS collections, '
     "SUM(CASE WHEN e.type = 'story' AND NOT $_isAttached THEN 1 ELSE 0 END) AS stories "
     'FROM collections c LEFT JOIN entries e ON e.collection_id = c.id '
-    'GROUP BY c.kind',
+    'GROUP BY $kindExpr',
   );
   final byKind = {
     for (final r in rows)
@@ -555,11 +562,13 @@ Future<List<LibraryCollection>> collectionsOfKind(
   DatabaseExecutor db,
   String kind,
 ) async {
+  final kinds = shelfKindsForQuery(kind);
+  final placeholders = List.filled(kinds.length, '?').join(',');
   final rows = await db.rawQuery(
     'SELECT $_collectionColumns '
     'FROM collections c LEFT JOIN entries e ON e.collection_id = c.id '
-    'WHERE c.kind = ? GROUP BY c.id',
-    [kind],
+    'WHERE c.kind IN ($placeholders) GROUP BY c.id',
+    kinds,
   );
   final list = [
     for (final r in rows) LibraryCollection.fromRow(r),
@@ -572,6 +581,182 @@ Future<List<LibraryCollection>> collectionsOfKind(
     return a.id.compareTo(b.id);
   });
   return list;
+}
+
+/// One node in a storyline's chronological sequence.
+class StorylineNode {
+  const StorylineNode({
+    required this.locationId,
+    required this.collection,
+    required this.nodeType,
+    required this.storySetType,
+    required this.sortOrder,
+  });
+
+  final String locationId;
+  final LibraryCollection collection;
+
+  /// `STORY_SET` (belongs to this storyline), `BEFORE` (external prequel),
+  /// or `AFTER` (external sequel).
+  final String nodeType;
+
+  /// `MAINLINE`, `SS`, or `COLLECT`.
+  final String storySetType;
+  final int sortOrder;
+
+  bool get isPrimary => nodeType == 'STORY_SET';
+  bool get isBefore => nodeType == 'BEFORE';
+  bool get isAfter => nodeType == 'AFTER';
+}
+
+/// One storyline group shown on the SideStory shelf's Storyline view.
+class StorylineGroup {
+  const StorylineGroup({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.sortOrder,
+    required this.nodes,
+    this.isFallback = false,
+  });
+
+  final String id;
+  final String name;
+
+  /// `CONTINUE` (tight chronological sequence) or `DISCRETE` (standalone).
+  final String type;
+  final int sortOrder;
+  final List<StorylineNode> nodes;
+
+  /// True for the synthetic bucket holding SideStory collections not assigned
+  /// to any official storyline (e.g. collaborations or newly released events).
+  final bool isFallback;
+
+  bool get isContinuous => type == 'CONTINUE';
+
+  List<LibraryCollection> get primaryCollections => [
+        for (final n in nodes)
+          if (n.isPrimary) n.collection,
+      ];
+}
+
+/// Official storyline groups for the SideStory shelf, ordered as in-game,
+/// with a trailing fallback bucket for unassigned SideStory collections.
+/// Returns an empty list when the database has no `storylines` tables.
+Future<List<StorylineGroup>> sideStoryStorylines(DatabaseExecutor db) async {
+  if (!await _hasTable(db, 'storylines') ||
+      !await _hasTable(db, 'storyline_nodes')) {
+    return const [];
+  }
+
+  final lineRows = await db.rawQuery(
+    'SELECT id, name, type, sort_order FROM storylines '
+    'ORDER BY sort_order, id',
+  );
+  if (lineRows.isEmpty) return const [];
+
+  final nodeRows = await db.rawQuery(
+    'SELECT storyline_id, location_id, collection_id, node_type, '
+    'story_set_type, sort_order FROM storyline_nodes '
+    'ORDER BY storyline_id, sort_order, location_id',
+  );
+
+  // Load all SideStory collections (including legacy branchline) plus any
+  // collection referenced by a storyline node (e.g. Mainline / MiniStory).
+  final collectionRows = await db.rawQuery(
+    'SELECT $_collectionColumns '
+    'FROM collections c LEFT JOIN entries e ON e.collection_id = c.id '
+    "WHERE c.kind IN ('sidestory', 'branchline') "
+    'OR c.id IN (SELECT DISTINCT collection_id FROM storyline_nodes) '
+    'GROUP BY c.id',
+  );
+  final byId = <String, LibraryCollection>{};
+  final sideStories = <LibraryCollection>[];
+  for (final r in collectionRows) {
+    final c = LibraryCollection.fromRow(r);
+    if (c.stories + c.others <= 0) continue;
+    byId[c.id] = c;
+    if (c.kind == 'sidestory' || c.kind == 'branchline') {
+      sideStories.add(c);
+    }
+  }
+  final sideStoryIds = {for (final c in sideStories) c.id};
+
+  final nodesByLine = <String, List<StorylineNode>>{};
+  for (final r in nodeRows) {
+    final cid = '${r['collection_id']}';
+    final col = byId[cid];
+    if (col == null) continue;
+    final lineId = '${r['storyline_id']}';
+    (nodesByLine[lineId] ??= []).add(
+      StorylineNode(
+        locationId: '${r['location_id']}',
+        collection: col,
+        nodeType: '${r['node_type']}',
+        storySetType: '${r['story_set_type']}',
+        sortOrder: (r['sort_order'] as num?)?.toInt() ?? 0,
+      ),
+    );
+  }
+
+  final assigned = <String>{};
+  final groups = <StorylineGroup>[];
+  for (final r in lineRows) {
+    final id = '${r['id']}';
+    final nodes = nodesByLine[id] ?? const <StorylineNode>[];
+    final hasSideStoryPrimary = nodes.any(
+      (n) => n.isPrimary && sideStoryIds.contains(n.collection.id),
+    );
+    if (!hasSideStoryPrimary) continue;
+    for (final n in nodes) {
+      if (n.isPrimary) assigned.add(n.collection.id);
+    }
+    groups.add(
+      StorylineGroup(
+        id: id,
+        name: '${r['name']}',
+        type: '${r['type']}',
+        sortOrder: (r['sort_order'] as num?)?.toInt() ?? 0,
+        nodes: nodes,
+      ),
+    );
+  }
+
+  // Fallback bucket for standalone / collaboration / newly released SideStories
+  // not assigned to any storyline yet, sorted earliest to latest.
+  final unassigned = [
+    for (final c in sideStories)
+      if (!assigned.contains(c.id)) c,
+  ]..sort((a, b) {
+      final ta = a.startTime ?? (1 << 30), tb = b.startTime ?? (1 << 30);
+      if (ta != tb) return ta.compareTo(tb);
+      final sa = a.sortKey ?? (1 << 30), sb = b.sortKey ?? (1 << 30);
+      if (sa != sb) return sa.compareTo(sb);
+      return a.id.compareTo(b.id);
+    });
+  if (unassigned.isNotEmpty) {
+    groups.add(
+      StorylineGroup(
+        id: '_other',
+        name: '',
+        type: 'DISCRETE',
+        sortOrder: 1 << 30,
+        isFallback: true,
+        nodes: [
+          for (var i = 0; i < unassigned.length; i++)
+            StorylineNode(
+              locationId: '_other_${unassigned[i].id}',
+              collection: unassigned[i],
+              nodeType: 'STORY_SET',
+              storySetType: 'SS',
+              sortOrder: i,
+            ),
+        ],
+      ),
+    );
+  }
+
+  return groups;
 }
 
 /// The record sets (`memory` collections) of an operator, in game order.

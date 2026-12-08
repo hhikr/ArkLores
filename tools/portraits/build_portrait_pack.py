@@ -4,9 +4,9 @@ Run with the bundled Python using -I; no other dependencies are needed.
 """
 
 import argparse
-from contextlib import closing
 from collections import defaultdict, deque
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import closing
 from datetime import datetime, timezone
 import io
 import json
@@ -17,7 +17,7 @@ import sys
 from PIL import Image, ImageChops
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from fetch_arkwaifu import Fetcher, png_path, readonly, sprite_rows, write_index
+from fetch_assets import Fetcher, fetch_cg_metadata, load_catalog, png_path, readonly, sprite_rows, write_index
 from story_art import add_art
 
 SCHEMA = """
@@ -48,8 +48,8 @@ CREATE TABLE pack_groups (
 
 # The two packs a user can choose between (developer 2026-11-12). The HD pack
 # keeps the sources' size (no source is taller than 4096) and encodes at a
-# higher quality: Arkwaifu's backgrounds and CGs are already at their size
-# in the standard pack, so for them HD only means fewer compression marks.
+# higher quality: ArknightsAssets2's backgrounds and CGs are already at their
+# size in the standard pack, so for them HD only means fewer compression marks.
 VARIANTS = {
     'standard': {'height': 800, 'quality': 80, 'patch_quality': 85, 'file': 'arklores_story_art_zh.db'},
     'hd': {'height': 4096, 'quality': 92, 'patch_quality': 92, 'file': 'arklores_story_art_hd_zh.db'},
@@ -63,18 +63,24 @@ def base_of(members):
 
 def group_signature(cache, members, sources, height, fetcher=None, variant='standard'):
     """Everything a set's rows depend on: its sprites, their source images
-    (Arkwaifu's object key and the file's size), which one is the base, the
-    height and the variant's qualities. Equal signature, equal rows. With a
-    [fetcher] nothing is cached: the size is Arkwaifu's, which is what a
-    cached file's size has to equal. (The standard pack's signatures have no
-    variant: they stay those of the packs built before there were two.)"""
-    size = (lambda sprite: sources[sprite]['size']) if fetcher else (lambda sprite: png_path(cache, sprite).stat().st_size)
+    (object key and git blob SHA or file size), which one is the base, the
+    height and the variant's qualities. Equal signature, equal rows. (The
+    standard pack's signatures have no variant: they stay those of the packs
+    built before there were two.)"""
+    def token(sprite):
+        meta = sources.get(sprite, {})
+        if meta.get('sha'):
+            return meta['sha']
+        if fetcher:
+            return meta.get('size')
+        return png_path(cache, sprite).stat().st_size
+
     return json.dumps({
         **({} if variant == 'standard' else {'variant': variant}),
         'height': height,
         'base': base_of(members),
         'members': sorted(
-            [row[0], sources.get(row[0], {}).get('object_key'), size(row[0])]
+            [row[0], sources.get(row[0], {}).get('object_key'), token(row[0])]
             for row in members),
     }, sort_keys=True, ensure_ascii=False)
 
@@ -194,22 +200,23 @@ def prepared_groups(cache, grouped, height, reuse, fetcher=None, workers=4, qual
             submit_next()
 
 
-def build(kb, cache, out, groups=None, height=None, previous=None, art_cache=None, arkwaifu_db=None, on_demand=False, workers=4, variant='standard'):
+def build(kb, cache, out, groups=None, height=None, previous=None, art_cache=None, catalog=None, gamedata=None, on_demand=False, workers=4, variant='standard'):
     """Writes the pack to [out]. Sets whose signature is the same as in
     [previous] (default: the pack already at [out]) are copied, not encoded
     again; [out] is replaced only when the new pack is complete. [on_demand]
     keeps no originals (a server's small disk): the index comes from
-    Arkwaifu's metadata alone and only the images of sets that are encoded
-    are downloaded, then deleted. [variant] picks the size and qualities
-    ([VARIANTS]); [height] overrides its height (tests)."""
+    ArknightsAssets2's git tree alone and only the images of sets that are
+    encoded are downloaded, then deleted. [variant] picks the size and
+    qualities ([VARIANTS]); [height] overrides its height (tests)."""
     spec = VARIANTS[variant]
     if height is None:
         height = spec['height']
     qualities = (spec['quality'], spec['patch_quality'])
     fetcher = None
     if on_demand:
-        write_index(kb, cache, art_cache, arkwaifu_db)
-        fetcher = Fetcher(json.loads((Path(cache) / 'index.json').read_text(encoding='utf-8'))['sprites'])
+        cat = load_catalog(catalog)
+        version = write_index(kb, cache, art_cache, cat)
+        fetcher = Fetcher(json.loads((Path(cache) / 'index.json').read_text(encoding='utf-8'))['sprites'], version)
     if height <= 0:
         raise ValueError('height must be positive')
     out = Path(out)
@@ -265,9 +272,12 @@ def build(kb, cache, out, groups=None, height=None, previous=None, art_cache=Non
             db.commit()
             if number % 50 == 0 or number == len(grouped):
                 print(f'groups={number}/{len(grouped)}', flush=True)
-        art_stats = add_art(db, old, old_signatures, kb, art_cache, arkwaifu_db, encode, fetcher, workers, quality=spec['quality'], variant=variant) if art_cache and arkwaifu_db else {}
+        art_stats = {}
+        if art_cache and (Path(art_cache) / 'index.json').is_file():
+            meta_source = gamedata if isinstance(gamedata, dict) else fetch_cg_metadata(Path(art_cache) / 'gamedata_meta', commit=commit, gamedata_dir=gamedata)
+            art_stats = add_art(db, old, old_signatures, kb, art_cache, meta_source, encode, fetcher, workers, quality=spec['quality'], variant=variant)
         stats.update(art_stats)
-        manifest = {'pack_version': 2, 'variant': variant, 'source': 'arkwaifu', 'source_artwork_version': index['artwork_version'], 'kb_commit': commit, 'sprite_count': len(rows) - len(missing), 'missing_count': len(missing), 'max_height': height, 'built_at': datetime.now(timezone.utc).isoformat()}
+        manifest = {'pack_version': 2, 'variant': variant, 'source': 'arknights_assets2', 'source_artwork_version': index['artwork_version'], 'kb_commit': commit, 'sprite_count': len(rows) - len(missing), 'missing_count': len(missing), 'max_height': height, 'built_at': datetime.now(timezone.utc).isoformat()}
         manifest.update(art_stats)
         db.executemany('INSERT INTO pack_manifest VALUES (?, ?)', [(k, str(v)) for k, v in manifest.items()])
         db.commit()
@@ -291,9 +301,10 @@ def main():
         parser.add_argument('--' + name, required=True)
     parser.add_argument('--variant', choices=sorted(VARIANTS), default='standard',
                         help='standard: portraits 800 high, WebP 80; hd: sources size, WebP 92')
-    parser.add_argument('--out', help='default: build/story_art/<the variant\'s file>')
+    parser.add_argument('--out', help="default: build/story_art/<the variant's file>")
     parser.add_argument('--art-cache', default='build/story_art_src')
-    parser.add_argument('--arkwaifu-db', default='notes/v0.20/arkwaifu/arkwaifu.sqlite3')
+    parser.add_argument('--catalog', help='pre-fetched ArknightsAssets2 catalog JSON (optional)')
+    parser.add_argument('--gamedata', help='ArknightsGameData directory or excel folder for CG titles (fetched if omitted)')
     parser.add_argument('--groups')
     parser.add_argument('--height', type=int, help="default: the variant's")
     parser.add_argument('--previous', help='pack to copy unchanged sets from (default: the one at --out)')

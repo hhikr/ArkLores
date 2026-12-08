@@ -91,6 +91,29 @@ final List<Future<void> Function(DatabaseExecutor db)> userDataMigrations = [
       'WHERE total_lines > 0 AND furthest >= total_lines - 3',
     );
   },
+  // v5: line-level text bookmarks with optional user notes.
+  (db) async {
+    await db.execute('''
+      CREATE TABLE bookmarks (
+        id         TEXT PRIMARY KEY,
+        ref        TEXT NOT NULL,
+        title      TEXT NOT NULL,
+        line_index INTEGER NOT NULL,
+        speaker    TEXT NOT NULL DEFAULT '',
+        snippet    TEXT NOT NULL DEFAULT '',
+        note       TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(ref, line_index)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_bookmarks_updated ON bookmarks(updated_at)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_bookmarks_ref ON bookmarks(ref, line_index)',
+    );
+  },
 ];
 
 /// A pass over a story counts when it began within this share of the text
@@ -106,6 +129,62 @@ const Duration readingEndDwell = Duration(seconds: 3);
 
 /// Schema version produced by [userDataMigrations].
 int get userDataSchemaVersion => userDataMigrations.length;
+
+/// Longest snippet kept per bookmark entry, in characters.
+const int bookmarkSnippetLength = 120;
+
+/// One bookmarked line in a story (or readable item), with an optional note.
+class BookmarkEntry {
+  const BookmarkEntry({
+    required this.id,
+    required this.ref,
+    required this.title,
+    required this.lineIndex,
+    required this.speaker,
+    required this.snippet,
+    required this.note,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory BookmarkEntry.fromRow(Map<String, Object?> row) => BookmarkEntry(
+        id: row['id']! as String,
+        ref: row['ref']! as String,
+        title: row['title']! as String,
+        lineIndex: (row['line_index']! as num).toInt(),
+        speaker: (row['speaker'] as String?) ?? '',
+        snippet: (row['snippet'] as String?) ?? '',
+        note: (row['note'] as String?) ?? '',
+        createdAt: DateTime.fromMillisecondsSinceEpoch(
+          (row['created_at']! as num).toInt(),
+        ),
+        updatedAt: DateTime.fromMillisecondsSinceEpoch(
+          (row['updated_at']! as num).toInt(),
+        ),
+      );
+
+  final String id;
+
+  /// Serialized [LibraryRef], e.g. `story:<story_id>`.
+  final String ref;
+  final String title;
+
+  /// 0-based line index inside the item.
+  final int lineIndex;
+  final String speaker;
+  final String snippet;
+  final String note;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  bool get hasNote => note.trim().isNotEmpty;
+}
+
+String _bookmarkSnippetOf(String text) {
+  final flat = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (flat.length <= bookmarkSnippetLength) return flat;
+  return '${flat.substring(0, bookmarkSnippetLength)}…';
+}
 
 /// One item the user read: where, and what the line there said.
 class ReadingEntry {
@@ -522,6 +601,153 @@ class UserDataStore {
     final db = await _database;
     await db.delete('materials', where: 'id = ?', whereArgs: [id]);
     await clearHistory(LibraryRef.user(id));
+  }
+
+  // ─── Bookmarks ──────────────────────────────────────────────────
+
+  /// Adds or updates a line bookmark for [item] at [lineIndex].
+  /// When [note] is null on an existing bookmark, keeps the existing note.
+  Future<BookmarkEntry> saveBookmark({
+    required LibraryRef item,
+    required String title,
+    required int lineIndex,
+    required String speaker,
+    required String snippet,
+    String? note,
+  }) async {
+    final db = await _database;
+    final now = _clock().millisecondsSinceEpoch;
+    final refKey = item.toString();
+    final cleanSnippet = _bookmarkSnippetOf(snippet);
+    final cleanSpeaker = speaker.trim();
+    final existing = await db.query(
+      'bookmarks',
+      where: 'ref = ? AND line_index = ?',
+      whereArgs: [refKey, lineIndex],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) {
+      final id = existing.first['id']! as String;
+      final nextNote = note != null
+          ? note.trim()
+          : ((existing.first['note'] as String?) ?? '');
+      await db.update(
+        'bookmarks',
+        {
+          'title': title,
+          'speaker': cleanSpeaker,
+          'snippet': cleanSnippet,
+          'note': nextNote,
+          'updated_at': now,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      final updated =
+          await db.query('bookmarks', where: 'id = ?', whereArgs: [id]);
+      return BookmarkEntry.fromRow(updated.single);
+    }
+    final id = 'b${now.toRadixString(36)}${_serial++}';
+    await db.insert('bookmarks', {
+      'id': id,
+      'ref': refKey,
+      'title': title,
+      'line_index': lineIndex,
+      'speaker': cleanSpeaker,
+      'snippet': cleanSnippet,
+      'note': (note ?? '').trim(),
+      'created_at': now,
+      'updated_at': now,
+    });
+    final created =
+        await db.query('bookmarks', where: 'id = ?', whereArgs: [id]);
+    return BookmarkEntry.fromRow(created.single);
+  }
+
+  /// Restores a previously deleted [BookmarkEntry] (for undo).
+  Future<void> restoreBookmark(BookmarkEntry entry) async {
+    final db = await _database;
+    await db.insert(
+      'bookmarks',
+      {
+        'id': entry.id,
+        'ref': entry.ref,
+        'title': entry.title,
+        'line_index': entry.lineIndex,
+        'speaker': entry.speaker,
+        'snippet': entry.snippet,
+        'note': entry.note,
+        'created_at': entry.createdAt.millisecondsSinceEpoch,
+        'updated_at': entry.updatedAt.millisecondsSinceEpoch,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> updateBookmarkNote(String id, String note) async {
+    final db = await _database;
+    final now = _clock().millisecondsSinceEpoch;
+    await db.update(
+      'bookmarks',
+      {'note': note.trim(), 'updated_at': now},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<void> deleteBookmark(String id) async {
+    final db = await _database;
+    await db.delete('bookmarks', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> deleteBookmarkAt(LibraryRef item, int lineIndex) async {
+    final db = await _database;
+    await db.delete(
+      'bookmarks',
+      where: 'ref = ? AND line_index = ?',
+      whereArgs: [item.toString(), lineIndex],
+    );
+  }
+
+  Future<void> clearBookmarks() async {
+    final db = await _database;
+    await db.delete('bookmarks');
+  }
+
+  /// Bookmarks inside one readable item, ordered by line number.
+  Future<List<BookmarkEntry>> bookmarksFor(LibraryRef item) async {
+    final db = await _database;
+    final rows = await db.query(
+      'bookmarks',
+      where: 'ref = ?',
+      whereArgs: [item.toString()],
+      orderBy: 'line_index ASC',
+    );
+    return rows.map(BookmarkEntry.fromRow).toList();
+  }
+
+  /// All bookmarks, newest updated first; optionally filtered by [query].
+  Future<List<BookmarkEntry>> allBookmarks({String query = ''}) async {
+    final db = await _database;
+    final q = query.trim();
+    final rows = q.isEmpty
+        ? await db.query(
+            'bookmarks',
+            orderBy: 'updated_at DESC, rowid DESC',
+          )
+        : await db.query(
+            'bookmarks',
+            where: 'title LIKE ? OR speaker LIKE ? OR snippet LIKE ? OR note LIKE ?',
+            whereArgs: ['%$q%', '%$q%', '%$q%', '%$q%'],
+            orderBy: 'updated_at DESC, rowid DESC',
+          );
+    return rows.map(BookmarkEntry.fromRow).toList();
+  }
+
+  Future<int> bookmarkCount() async {
+    final db = await _database;
+    final rows = await db.rawQuery('SELECT COUNT(*) AS n FROM bookmarks');
+    return (rows.first['n'] as int?) ?? 0;
   }
 
   int _serial = 0;

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/gamedata/build/portrait_names.dart';
 import '../../core/library/portrait_provider.dart';
+import '../../core/library/portrait_queries.dart';
 import '../../shared/l10n/l10n.dart';
 import '../../shared/providers/theme_provider.dart';
 import '../../shared/theme/app_theme.dart';
@@ -27,6 +28,8 @@ void showPortraitPreview(
   String? sprite,
   Future<String?>? spriteFuture,
   bool fromLine = false,
+  String? storyId,
+  String? collectionId,
   Rect? anchor,
   BuildContext? anchorContext,
 }) =>
@@ -41,14 +44,16 @@ void showPortraitPreview(
         sprite: sprite,
         spriteFuture: spriteFuture,
         fromLine: fromLine,
-        onMore: () {
+        storyId: storyId,
+        collectionId: collectionId,
+        onMore: (resolvedSprite) {
           close();
           showPortraitSheet(
             context,
             speaker: speaker,
-            sprite: sprite,
-            spriteFuture: spriteFuture,
-            fromLine: fromLine,
+            sprite: resolvedSprite ?? sprite,
+            spriteFuture: resolvedSprite == null ? spriteFuture : null,
+            fromLine: fromLine || resolvedSprite != null,
             origin: origin,
           );
         },
@@ -65,6 +70,7 @@ void showAnchoredCard(
   BuildContext? anchorContext,
   required double width,
   required double height,
+  VoidCallback? onClose,
   required Widget Function(VoidCallback close) builder,
 }) {
   _dismissPreview?.call();
@@ -79,11 +85,19 @@ void showAnchoredCard(
   late LocalHistoryEntry history;
   var closed = false;
   var removed = false;
+  var notified = false;
+  void notifyClosed() {
+    if (notified) return;
+    notified = true;
+    onClose?.call();
+  }
+
   late VoidCallback close;
   void remove() {
     if (removed) return;
     removed = true;
     closed = true;
+    notifyClosed();
     scroll?.removeListener(close);
     if (context.mounted) history.remove();
     entry.remove();
@@ -94,6 +108,7 @@ void showAnchoredCard(
   close = () {
     if (closed) return;
     closed = true;
+    notifyClosed();
     scroll?.removeListener(close);
     if (context.mounted && overlay.mounted) {
       entry.markNeedsBuild();
@@ -258,18 +273,44 @@ class _PreviewCard extends ConsumerWidget {
     this.sprite,
     this.spriteFuture,
     required this.fromLine,
+    this.storyId,
+    this.collectionId,
     required this.onMore,
   });
   final String speaker;
   final String? sprite;
   final Future<String?>? spriteFuture;
   final bool fromLine;
-  final VoidCallback onMore;
+  final String? storyId;
+  final String? collectionId;
+  final void Function(String? resolvedSprite) onMore;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = ref.watch(themeProvider);
     final name = ref.watch(speakerPortraitsProvider(speaker)).valueOrNull;
+    final contextual = !fromLine && (storyId != null || collectionId != null)
+        ? ref
+            .watch(
+              contextualPortraitProvider(
+                (
+                  speaker: speaker,
+                  storyId: storyId,
+                  collectionId: collectionId,
+                ),
+              ),
+            )
+            .valueOrNull
+        : null;
+    final scopeNote = switch (contextual) {
+      null => null,
+      ContextualPortrait(:final localGroups) when localGroups > 1 =>
+        context.t.portraitScopeCount(localGroups),
+      ContextualPortrait(scope: PortraitMatchScope.story) =>
+        context.t.portraitScopeStory,
+      ContextualPortrait(scope: PortraitMatchScope.collection) =>
+        context.t.portraitScopeCollection,
+    };
     // The figure fills the card; the name, the count and the way to the
     // whole card share one strip under it.
     return Column(
@@ -281,7 +322,7 @@ class _PreviewCard extends ConsumerWidget {
             builder: (_, snapshot) {
               final shown = fromLine
                   ? (spriteFuture == null ? sprite : snapshot.data)
-                  : name?.topSprite;
+                  : (contextual?.sprite ?? name?.topSprite);
               if (spriteFuture != null &&
                   snapshot.connectionState != ConnectionState.done) {
                 return const SizedBox.shrink();
@@ -303,21 +344,16 @@ class _PreviewCard extends ConsumerWidget {
                   ),
                 );
               }
-              final group = ref
-                  .watch(
-                    portraitGroupProvider(
-                      SpriteName.parse(shown)!.group,
-                    ),
-                  )
-                  .valueOrNull;
-              final variants = ref
-                      .watch(
-                        portraitSpritesProvider(
-                          SpriteName.parse(shown)!.group,
-                        ),
-                      )
-                      .valueOrNull ??
-                  [shown];
+              final parsed = SpriteName.parse(shown);
+              final group = parsed == null
+                  ? null
+                  : ref.watch(portraitGroupProvider(parsed.group)).valueOrNull;
+              final variants = parsed == null
+                  ? [shown]
+                  : (ref
+                          .watch(portraitSpritesProvider(parsed.group))
+                          .valueOrNull ??
+                      [shown]);
               final pages =
                   variants.contains(shown) ? variants : [shown, ...variants];
               return PortraitFullscreenTap(
@@ -354,7 +390,14 @@ class _PreviewCard extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  if (name != null)
+                  if (scopeNote != null)
+                    Text(
+                      scopeNote,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.field(size: 12, color: theme.accentText),
+                    )
+                  else if (name != null)
                     Text(
                       context.t.portraitLines(name.lines),
                       maxLines: 1,
@@ -366,7 +409,7 @@ class _PreviewCard extends ConsumerWidget {
             AppButton(
               context.t.portraitMore,
               small: true,
-              onPressed: onMore,
+              onPressed: () => onMore(contextual?.sprite),
             ),
           ],
         ),

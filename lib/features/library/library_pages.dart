@@ -24,6 +24,7 @@ export 'library_search_page.dart';
 export 'operator_page.dart';
 export 'reading_text.dart';
 export 'shelf_page.dart';
+export 'storyline_detail_page.dart';
 
 // ─── Shelves ───────────────────────────────────────────────────────
 
@@ -48,7 +49,6 @@ String _arknightsShelfLabel(BuildContext context, String kind) =>
       'main' => context.t.shelfMain,
       'sidestory' => context.t.shelfSideStory,
       'ministory' => context.t.shelfMiniStory,
-      'branchline' => context.t.shelfBranchline,
       'activity' => context.t.shelfActivity,
       'memory' => context.t.shelfMemory,
       'roguelike' => context.t.shelfRoguelike,
@@ -66,7 +66,6 @@ IconData _shelfIcon(String kind) => switch (kind) {
       'main' => Icons.auto_stories_sharp,
       'sidestory' => Icons.menu_book_sharp,
       'ministory' => Icons.bookmarks_sharp,
-      'branchline' => Icons.alt_route_sharp,
       'activity' => Icons.event_note_sharp,
       'memory' => Icons.badge_sharp,
       'roguelike' => Icons.diamond_sharp,

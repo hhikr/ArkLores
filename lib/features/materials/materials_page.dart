@@ -17,6 +17,7 @@ import '../../shared/widgets/industrial_ui.dart';
 import '../../shared/widgets/page_frame.dart';
 import '../../shared/widgets/smooth_page_route.dart';
 import '../../shared/widgets/theme_aware_card.dart';
+import '../ai/bookmarks_page.dart';
 import '../ai/reading_history_page.dart';
 import '../library/library_pages.dart';
 import '../library/library_widgets.dart';
@@ -198,6 +199,7 @@ class GameLibraryView extends ConsumerWidget {
           const <ReadingEntry>[])
         if (_gameOf(e) == game) e,
     ];
+    final bookmarkCount = ref.watch(bookmarkCountProvider).valueOrNull ?? 0;
 
     // No pull-to-refresh (its round spinner broke the "no spinners" rule):
     // the page queries again by itself when a library is installed,
@@ -212,6 +214,25 @@ class GameLibraryView extends ConsumerWidget {
           _ContinueCard(entry: recent.first),
         ],
         _GameShelves(game: game),
+        const SizedBox(height: 8),
+        rowDivider(theme),
+        LibraryRow(
+          key: ValueKey('library-bookmarks-${game.key}'),
+          leading: Icon(Icons.bookmarks_sharp, color: theme.textPrimary),
+          title: context.t.bookmarksTitle,
+          subtitle: bookmarkCount > 0
+              ? context.t.bookmarkCount(bookmarkCount)
+              : context.t.bookmarksEmpty,
+          subtitleLines: 1,
+          trailing: Icon(Icons.chevron_right_sharp, color: theme.textMuted),
+          onTap: () => Navigator.of(context).push(
+            smoothPageRoute<void>(
+              frosted: true,
+              builder: (_) => const BookmarksPage(),
+            ),
+          ),
+        ),
+        rowDivider(theme),
         if (recent.length > 1) ...[
           IndustrialSectionHeader(
             theme: theme,

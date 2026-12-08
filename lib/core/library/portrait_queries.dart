@@ -286,3 +286,184 @@ Future<List<String>> highlightNames(
       row['speaker'] as String,
   ];
 }
+
+/// Where a contextual portrait match was found.
+enum PortraitMatchScope { story, collection }
+
+/// A speaker's portrait resolved within the current story or collection.
+class ContextualPortrait {
+  const ContextualPortrait({
+    required this.sprite,
+    required this.scope,
+    required this.localGroups,
+  });
+
+  final String sprite;
+  final PortraitMatchScope scope;
+
+  /// Distinct portrait groups used by this speaker in the matched scope.
+  final int localGroups;
+}
+
+/// Resolves [speaker]'s most-used sprite in [storyId], falling back to
+/// [collectionId] (or [storyId]'s collection in `story_catalog`).
+/// Returns null when the speaker has no portrait lines in either scope.
+Future<ContextualPortrait?> contextualSpeakerSprite(
+  DatabaseExecutor db,
+  String speaker, {
+  String? storyId,
+  String? collectionId,
+}) async {
+  final trimmed = speaker.trim();
+  if (trimmed.isEmpty ||
+      !await _hasTable(db, 'story_line_portraits') ||
+      !await _hasTable(db, 'story_lines')) {
+    return null;
+  }
+  final hasSprites = await _hasTable(db, 'portrait_sprites');
+  final spriteJoin = hasSprites
+      ? 'LEFT JOIN portrait_sprites s ON s.sprite = p.sprite'
+      : '';
+  final groupCol = hasSprites ? 's.group_id' : 'p.sprite';
+
+  if (storyId != null && storyId.isNotEmpty) {
+    final rows = await db.rawQuery(
+      '''
+      SELECT p.sprite, $groupCol AS grp, COUNT(*) AS c
+      FROM story_line_portraits p
+      JOIN story_lines l
+        ON l.story_id = p.story_id AND l.line_index = p.line_index
+      $spriteJoin
+      WHERE p.story_id = ? AND TRIM(l.speaker) = ?
+      GROUP BY p.sprite
+      ORDER BY c DESC, p.sprite ASC
+    ''',
+      [storyId, trimmed],
+    );
+    if (rows.isNotEmpty) {
+      final groups = <String>{
+        for (final r in rows) (r['grp'] as String?) ?? (r['sprite'] as String),
+      };
+      return ContextualPortrait(
+        sprite: rows.first['sprite'] as String,
+        scope: PortraitMatchScope.story,
+        localGroups: groups.length,
+      );
+    }
+  }
+
+  var cid = collectionId;
+  if ((cid == null || cid.isEmpty) &&
+      storyId != null &&
+      storyId.isNotEmpty &&
+      await _hasTable(db, 'story_catalog')) {
+    final cat = await db.query(
+      'story_catalog',
+      columns: ['collection_id'],
+      where: 'story_id = ?',
+      whereArgs: [storyId],
+      limit: 1,
+    );
+    cid = cat.firstOrNull?['collection_id'] as String?;
+  }
+
+  if (cid != null && cid.isNotEmpty && await _hasTable(db, 'story_catalog')) {
+    final rows = await db.rawQuery(
+      '''
+      SELECT p.sprite, $groupCol AS grp, COUNT(*) AS c
+      FROM story_catalog sc
+      JOIN story_line_portraits p ON p.story_id = sc.story_id
+      JOIN story_lines l
+        ON l.story_id = p.story_id AND l.line_index = p.line_index
+      $spriteJoin
+      WHERE sc.collection_id = ? AND TRIM(l.speaker) = ?
+      GROUP BY p.sprite
+      ORDER BY c DESC, p.sprite ASC
+    ''',
+      [cid, trimmed],
+    );
+    if (rows.isNotEmpty) {
+      final groups = <String>{
+        for (final r in rows) (r['grp'] as String?) ?? (r['sprite'] as String),
+      };
+      return ContextualPortrait(
+        sprite: rows.first['sprite'] as String,
+        scope: PortraitMatchScope.collection,
+        localGroups: groups.length,
+      );
+    }
+  }
+  return null;
+}
+
+/// Generic/ambiguous speaker labels (e.g. "student", "father", "soldier") that
+/// do not belong to an operator and appear with 3+ non-passing portrait groups
+/// across the knowledge base. Derived purely from index statistics.
+Future<Set<String>> ambiguousHighlightNames(DatabaseExecutor db) async {
+  if (!await _hasTable(db, 'speaker_names') || !await _hasGroups(db)) {
+    return const {};
+  }
+  final rows = await db.rawQuery('''
+    SELECT n.speaker
+    FROM speaker_names n
+    JOIN portrait_groups tg ON tg.group_id = n.top_group
+    JOIN speaker_portraits p ON p.speaker = n.speaker
+    WHERE n.highlight = 1
+      AND tg.operator_entry_id IS NULL
+      AND NOT (p.lines <= 2 OR (p.stories = 1 AND p.lines < 6))
+    GROUP BY n.speaker
+    HAVING COUNT(DISTINCT p.group_id) >= 3
+  ''');
+  return {for (final r in rows) r['speaker'] as String};
+}
+
+/// Speaker names that actually appear with a portrait in [storyId] or its
+/// [collectionId]. Used to keep ambiguous generic nouns underlined only when
+/// such a character is present in the current story/collection.
+Future<Set<String>> localPortraitSpeakers(
+  DatabaseExecutor db, {
+  required String storyId,
+  String? collectionId,
+}) async {
+  if (!await _hasTable(db, 'story_line_portraits') ||
+      !await _hasTable(db, 'story_lines')) {
+    return const {};
+  }
+  var cid = collectionId;
+  if ((cid == null || cid.isEmpty) && await _hasTable(db, 'story_catalog')) {
+    final cat = await db.query(
+      'story_catalog',
+      columns: ['collection_id'],
+      where: 'story_id = ?',
+      whereArgs: [storyId],
+      limit: 1,
+    );
+    cid = cat.firstOrNull?['collection_id'] as String?;
+  }
+
+  final rows = (cid != null &&
+          cid.isNotEmpty &&
+          await _hasTable(db, 'story_catalog'))
+      ? await db.rawQuery(
+          '''
+          SELECT DISTINCT TRIM(l.speaker) AS speaker
+          FROM story_catalog sc
+          JOIN story_line_portraits p ON p.story_id = sc.story_id
+          JOIN story_lines l
+            ON l.story_id = p.story_id AND l.line_index = p.line_index
+          WHERE sc.collection_id = ? AND TRIM(l.speaker) != ''
+        ''',
+          [cid],
+        )
+      : await db.rawQuery(
+          '''
+          SELECT DISTINCT TRIM(l.speaker) AS speaker
+          FROM story_line_portraits p
+          JOIN story_lines l
+            ON l.story_id = p.story_id AND l.line_index = p.line_index
+          WHERE p.story_id = ? AND TRIM(l.speaker) != ''
+        ''',
+          [storyId],
+        );
+  return {for (final r in rows) r['speaker'] as String};
+}

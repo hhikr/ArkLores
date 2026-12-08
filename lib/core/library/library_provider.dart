@@ -97,6 +97,14 @@ final collectionsOfKindProvider =
       const [],
 );
 
+/// Official storyline groups for the Arknights SideStory shelf (empty when
+/// the installed database has no `storylines` tables).
+final sideStoryStorylinesProvider =
+    FutureProvider.autoDispose<List<StorylineGroup>>(
+  (ref) async =>
+      await _query(ref, sideStoryStorylines, game: Game.arknights) ?? const [],
+);
+
 final collectionProvider =
     FutureProvider.autoDispose.family<LibraryCollection?, String>(
   (ref, id) async =>

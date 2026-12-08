@@ -176,7 +176,6 @@
   "shelfActivity": "其他活动",
   "shelfSideStory": "SideStory",
   "shelfMiniStory": "故事集",
-  "shelfBranchline": "插曲",
   "shelfMemory": "干员",
   "shelfRoguelike": "集成战略",
   "shelfSandbox": "生息演算",
@@ -532,6 +531,12 @@
   "@libraryWordCount": {"placeholders": {"n": {"type": "String"}}},
   "librarySortTime": "时间",
   "librarySortWords": "字数",
+  "librarySortStoryline": "故事线",
+  "storylineOther": "其他故事",
+  "storylinePrequel": "前置",
+  "storylineSequel": "后续",
+  "storylineContinuousHint": "按时间先后串联阅读",
+  "storylineDiscreteHint": "相对独立的主题故事",
   "collectionArtSpoilerTitle": "可能有剧透",
   "collectionArtSpoilerBody": "这里的图片来自剧情，可能提前透露还没读到的内容。",
   "collectionArtSpoilerGo": "继续查看",
@@ -719,7 +724,7 @@
   "storyArtPackUpdate": "更新",
   "storyArtPackDelete": "删除",
   "storyArtPackCancel": "取消",
-  "storyArtCredit": "图片：Arkwaifu（CC BY-NC 4.0）/ 鹰角网络",
+  "storyArtCredit": "图片：ArknightsAssets2 / 鹰角网络",
   "storyArtPackEndfield": "终末地的剧情没有美术数据。",
   "storyArtPackDeleteConfirm": "删除已下载的剧情美术包？之后可以重新下载。",
   "storyArtPackError": "剧情美术包操作失败，请重试。",
@@ -885,6 +890,52 @@
       "cgs": {
         "type": "int"
       }
+    }
+  },
+  "appBackAgainToExit": "再按一次退出 ArkLores",
+  "portraitScopeStory": "本篇立绘",
+  "portraitScopeCollection": "本故事集立绘",
+  "portraitScopeCount": "本故事集 {count} 套",
+  "@portraitScopeCount": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "bookmarksTitle": "书签",
+  "bookmarksEmpty": "还没有添加书签。阅读剧情时长按任意一行台词即可标记。",
+  "bookmarksStoryEmpty": "本篇还没有书签。长按任意一行台词即可添加。",
+  "bookmarksInStory": "本篇书签",
+  "bookmarksInStoryCount": "本篇书签（{count}）",
+  "@bookmarksInStoryCount": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "bookmarkAdd": "添加书签",
+  "bookmarkRemove": "移除书签",
+  "bookmarkAdded": "已添加书签",
+  "bookmarkRemoved": "已移除书签",
+  "bookmarkUndo": "撤销",
+  "bookmarkAddNote": "写批注",
+  "bookmarkEditNote": "编辑批注",
+  "bookmarkNoteHint": "记下想法或考据线索（可留空）",
+  "bookmarkNoteSaved": "批注已保存",
+  "bookmarkCopyLine": "复制此行",
+  "bookmarkCopied": "已复制",
+  "bookmarkSearchHint": "搜索书签内容、批注或篇名",
+  "bookmarkClearAll": "清空",
+  "bookmarkClearConfirm": "清空全部 {count} 条书签？",
+  "@bookmarkClearConfirm": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "bookmarkExportMaterial": "转存为我的资料",
+  "bookmarkExported": "已保存到我的资料",
+  "bookmarkCount": "{count} 条书签",
+  "@bookmarkCount": {
+    "placeholders": {
+      "count": {"type": "int"}
     }
   }
 }
