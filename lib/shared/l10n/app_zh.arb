@@ -709,6 +709,14 @@
       }
     }
   },
+  "storyArtPackIncrementalUpdate": "有新的剧情美术包（增量更新 {size}）。",
+  "@storyArtPackIncrementalUpdate": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "storyArtPackDownload": "下载剧情美术包",
   "storyArtVariantStandard": "标准版",
   "storyArtVariantHd": "高清版",

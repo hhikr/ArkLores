@@ -1873,6 +1873,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String storyArtPackIncrementalUpdate(String size) {
+    return '有新的剧情美术包（增量更新 $size）。';
+  }
+
+  @override
   String get storyArtVariantStandard => '标准版';
 
   @override

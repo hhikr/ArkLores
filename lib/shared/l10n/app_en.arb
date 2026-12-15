@@ -710,6 +710,14 @@
       }
     }
   },
+  "storyArtPackIncrementalUpdate": "A new story art pack is available (incremental {size}).",
+  "@storyArtPackIncrementalUpdate": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "storyArtVariantStandard": "Standard",
   "storyArtVariantHd": "HD",
   "storyArtVariantStandardSpec": "Portraits scaled to 800 pixels high, moderate quality, smaller.",

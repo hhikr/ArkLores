@@ -3434,6 +3434,12 @@ abstract class AppLocalizations {
   /// **'A new story art pack is available ({size}).'**
   String storyArtPackUpdateAvailable(String size);
 
+  /// No description provided for @storyArtPackIncrementalUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'A new story art pack is available (incremental {size}).'**
+  String storyArtPackIncrementalUpdate(String size);
+
   /// No description provided for @storyArtVariantStandard.
   ///
   /// In en, this message translates to:

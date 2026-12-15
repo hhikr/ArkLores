@@ -1957,6 +1957,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String storyArtPackIncrementalUpdate(String size) {
+    return 'A new story art pack is available (incremental $size).';
+  }
+
+  @override
   String get storyArtVariantStandard => 'Standard';
 
   @override

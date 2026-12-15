@@ -9,7 +9,9 @@ import 'package:sqflite/sqflite.dart' as sqflite;
 
 import 'build/gamedata_db_validator.dart';
 import 'game.dart';
+import 'gamedata_channel.dart';
 import 'resumable_download.dart';
+import 'sqlite_patch_applier.dart';
 
 export 'resumable_download.dart';
 
@@ -23,8 +25,13 @@ class GameDataInstallStatus {
     this.releaseAssetSha,
     this.releaseAssetCommit,
     this.releaseAssetCommitDate,
+    this.incrementalPatchBytes,
     this.builtLocally = false,
   });
+
+  /// Total download size of an available incremental patch chain, or null when
+  /// updating requires the full asset.
+  final int? incrementalPatchBytes;
 
   /// The game-data commit the official asset of this app build was made
   /// from, and when that commit was made; null when the build does not say.
@@ -119,8 +126,10 @@ class GameDataInstaller {
     this.installDirectory,
     this.releaseAssetUrl = _definedUrl,
     this.releaseAssetSha = _definedSha,
+    this.releaseAssetSize = 0,
     this.releaseAssetCommit = _definedCommit,
     this.releaseAssetCommitDate = _definedCommitDate,
+    this.releasePatches = const [],
     this.game = Game.arknights,
   });
 
@@ -129,10 +138,12 @@ class GameDataInstaller {
   const GameDataInstaller.forGame(this.game, {this.installDirectory})
       : releaseAssetUrl = game == Game.endfield ? _endfieldUrl : _definedUrl,
         releaseAssetSha = game == Game.endfield ? _endfieldSha : _definedSha,
+        releaseAssetSize = 0,
         // Endfield's knowledge base is not made from a repository.
         releaseAssetCommit = game == Game.endfield ? '' : _definedCommit,
         releaseAssetCommitDate =
-            game == Game.endfield ? '' : _definedCommitDate;
+            game == Game.endfield ? '' : _definedCommitDate,
+        releasePatches = const [];
 
   /// Which game's database this installs (its own file).
   final Game game;
@@ -151,6 +162,8 @@ class GameDataInstaller {
   /// Official asset this build downloads (dart-define; injectable in tests).
   final String releaseAssetUrl;
   final String releaseAssetSha;
+  final int releaseAssetSize;
+  final List<IncrementalPatch> releasePatches;
 
   /// The game-data commit the asset was made from and that commit's date
   /// (ISO 8601), from `tools/release_gamedata.env`; '' when not given.
@@ -175,21 +188,34 @@ class GameDataInstaller {
     final file = await _dbFile();
     final exists = await file.exists();
     final marker = File('${file.path}$_assetMarkerSuffix');
+    final installedSha = exists && await marker.exists()
+        ? (await marker.readAsString()).trim()
+        : null;
+    final builtLocally =
+        exists && await File('${file.path}$localBuildMarkerSuffix').exists();
+    final patchChain = (!exists || builtLocally)
+        ? null
+        : resolvePatchChain(
+            fromSha: installedSha,
+            toSha: releaseAssetSha,
+            patches: releasePatches,
+            fullSize: releaseAssetSize > 0 ? releaseAssetSize : null,
+          );
+    final patchBytes = patchChain?.fold<int>(0, (sum, p) => sum + p.size);
     return GameDataInstallStatus(
       installed: exists,
       dbPath: file.path,
       bytes: exists ? await file.length() : 0,
       manifest: exists ? await _readManifest(file.path) : const {},
-      installedAssetSha: exists && await marker.exists()
-          ? (await marker.readAsString()).trim()
-          : null,
+      installedAssetSha: installedSha,
       releaseAssetSha:
           releaseAssetUrl.trim().isEmpty ? null : releaseAssetSha.trim(),
       releaseAssetCommit:
           releaseAssetCommit.trim().isEmpty ? null : releaseAssetCommit.trim(),
       releaseAssetCommitDate: DateTime.tryParse(releaseAssetCommitDate.trim()),
-      builtLocally:
-          exists && await File('${file.path}$localBuildMarkerSuffix').exists(),
+      incrementalPatchBytes:
+          patchBytes != null && patchBytes > 0 ? patchBytes : null,
+      builtLocally: builtLocally,
     );
   }
 
@@ -235,6 +261,62 @@ class GameDataInstaller {
     final dbFile = await _dbFile();
     if (!overwrite && await dbFile.exists()) return false;
     await dbFile.parent.create(recursive: true);
+
+    // Prefer an incremental SQLite patch chain when updating an existing
+    // official installation; any non-cancellation error falls back cleanly to
+    // the full download below.
+    if (overwrite &&
+        await dbFile.exists() &&
+        asset.sha256 != null &&
+        asset.sha256!.isNotEmpty &&
+        !await File('${dbFile.path}$localBuildMarkerSuffix').exists()) {
+      final marker = File('${dbFile.path}$_assetMarkerSuffix');
+      final installedSha =
+          await marker.exists() ? (await marker.readAsString()).trim() : null;
+      final chain = resolvePatchChain(
+        fromSha: installedSha,
+        toSha: asset.sha256!,
+        patches: releasePatches,
+        fullSize: releaseAssetSize > 0 ? releaseAssetSize : null,
+      );
+      if (chain != null) {
+        final patched = File('${dbFile.path}.patching');
+        final patchDir = Directory('${dbFile.path}.patches');
+        try {
+          await applySqlitePatchChain(
+            baseDbFile: dbFile,
+            targetDbFile: patched,
+            chain: chain,
+            expectedKind: 'gamedata',
+            workDir: patchDir,
+            client: client,
+            cancelToken: cancelToken,
+            onProgress: onProgress,
+            onPhase: onPhase,
+            maxAttempts: maxAttempts,
+            retryDelay: retryDelay,
+            connectTimeout: connectTimeout,
+            stallTimeout: stallTimeout,
+          );
+          await _installTempFile(patched, dbFile);
+          await File('${dbFile.path}$_assetMarkerSuffix')
+              .writeAsString(asset.sha256!.toLowerCase(), flush: true);
+          if (await patchDir.exists()) {
+            await patchDir.delete(recursive: true);
+          }
+          final stalePart = File('${dbFile.path}$_partialSuffix');
+          if (await stalePart.exists()) await stalePart.delete();
+          final staleKey = File('${stalePart.path}.key');
+          if (await staleKey.exists()) await staleKey.delete();
+          return true;
+        } on GameDataDownloadCancelled {
+          rethrow;
+        } catch (_) {
+          if (await patched.exists()) await patched.delete();
+          // Fall back to full asset download.
+        }
+      }
+    }
 
     // A partial download only resumes for the same asset. A file without a
     // key (placed by hand) is tried: the checksum below refuses a wrong one.
