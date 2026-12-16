@@ -175,8 +175,7 @@ class TimelineTool extends AgentTool {
       if (e.parallel) '平行世界',
     ].whereType<String>().join('，');
     final sources = [
-      for (final s in e.sources)
-        s.storyId == null ? s.label : '${s.label}（${s.storyId}）',
+      for (final s in e.sources) formatTimelineSourceHint(s),
     ];
     return 'record:${e.id}'
         '${when.isEmpty ? '' : ' [$when]'} ${e.content.replaceAll('\n', '；')}'

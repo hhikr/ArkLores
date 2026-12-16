@@ -5,6 +5,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 
 import '../story_catalog.dart' show storyCatalogTable;
 import '../terra_timeline.dart';
+import '../terra_timeline_source_resolver.dart';
 
 /// Reads PRTS Wiki's "泰拉年表" from its wikitext and writes it into a
 /// knowledge base (`terra_timeline.dart`).
@@ -237,7 +238,11 @@ List<ParsedTimelineSource> _parseSources(String raw) {
         );
       }
     } else {
-      final first = links.isEmpty ? null : links.first.group(1)!.trim();
+      String? first = links.isEmpty ? null : links.first.group(1)!.trim();
+      if (first == null) {
+        final ext = RegExp(r'\[(https?://\S+)\s+([^\]]+)\]').firstMatch(line);
+        if (ext != null) first = ext.group(1)!.trim();
+      }
       final label = _cleanInline(line);
       if (label.isNotEmpty) sources.add(ParsedTimelineSource(label, first));
     }
@@ -385,16 +390,18 @@ Future<TerraTimelineReport> writeTerraTimeline(
   String? revision,
   DateTime? builtAt,
 }) async {
-  final index = await StoryLinkIndex.load(db);
+  final resolver = await TerraTimelineSourceResolver.load(db);
   final ids = timelineEventIds(events);
   var sources = 0;
   var storyLinks = 0;
   var mapped = 0;
   await db.transaction((txn) async {
     await txn.execute(terraTimelineDdl);
+    // Ensure upgraded columns exist even when refreshing a legacy 5-col table.
+    await txn.execute('DROP TABLE IF EXISTS $terraTimelineSourcesTable');
     await txn.execute(terraTimelineSourcesDdl);
+    await txn.execute(terraTimelineSourcesLinkIndexSql);
     await txn.execute(terraTimelineMetaDdl);
-    await txn.delete(terraTimelineSourcesTable);
     await txn.delete(terraTimelineTable);
     await txn.delete(terraTimelineMetaTable);
     final batch = txn.batch();
@@ -416,7 +423,9 @@ Future<TerraTimelineReport> writeTerraTimeline(
         final target = s.target;
         final isStory =
             target != null && RegExp(r'/(BEG|END|NBT)\b').hasMatch(target);
-        final story = target == null ? null : index.mapStoryLink(target);
+        final resolved = resolver.resolve(s.label, target);
+        final story =
+            resolved?.kind == TimelineLinkKind.story ? resolved!.id : null;
         if (isStory) storyLinks++;
         if (story != null) mapped++;
         sources++;
@@ -426,6 +435,9 @@ Future<TerraTimelineReport> writeTerraTimeline(
           'label': s.label,
           'target': target,
           'story_id': story,
+          'link_kind': resolved?.kind.name,
+          'link_id': resolved?.id,
+          'link_anchor': resolved?.anchor,
         });
       }
     }

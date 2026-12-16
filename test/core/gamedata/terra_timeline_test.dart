@@ -4,8 +4,10 @@ import 'package:arklores/core/agent/lore_tools.dart';
 import 'package:arklores/core/gamedata/build/terra_timeline_importer.dart';
 import 'package:arklores/core/gamedata/gamedata_knowledge_store.dart';
 import 'package:arklores/core/gamedata/terra_timeline.dart';
+import 'package:arklores/core/gamedata/terra_timeline_source_resolver.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../../support/gamedata_fixture.dart';
 import '../../support/sqlite.dart';
@@ -88,9 +90,10 @@ void main() {
         ('某活动：AB-3 行动后', 'AB-3 交锋/END'),
         ('某活动：AB-ST-1', 'AB-ST-1_余波/NBT'),
       ]);
-      // A line without "<collection>：" is one source; an external link is
-      // its label.
+      // A line without "<collection>：" is one source; an external link keeps
+      // its label and URL target.
       expect(events[1].sources.map((s) => s.label), ['丙：档案资料一', '“一段录音”']);
+      expect(events[1].sources.last.target, 'https://example.com/v');
       expect(events.last.sources.single.label, '某处');
     });
 
@@ -216,5 +219,271 @@ void main() {
       await store.close();
       await deleteTempDir(dir);
     }
+  });
+
+  group('TerraTimelineSourceResolver & extended schema', () {
+    late Directory dir;
+    late String path;
+
+    setUpAll(useSqfliteFfi);
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('arklores_timeline_ext');
+      path = p.join(dir.path, 'kb.db');
+      final db = await createGameDataDb(path, catalog: true);
+      await db.insert('collections', {
+        'id': 'main_15',
+        'kind': 'main',
+        'name': '第十五章 离解复合',
+      });
+      await db.insert('collections', {
+        'id': 'mem_kalts',
+        'kind': 'memory',
+        'name': '凯尔希',
+      });
+      await db.insert('collections', {
+        'id': 'rogue_1',
+        'kind': 'roguelike',
+        'name': '傀影与猩红孤钻',
+      });
+      await db.insert('collections', {
+        'id': 'rogue_5',
+        'kind': 'roguelike',
+        'name': '岁的界园志异',
+      });
+      await db.insert('collections', {
+        'id': 'sandbox_1',
+        'kind': 'sandbox',
+        'name': '沙中之火',
+      });
+      await db.insert('collections', {
+        'id': 'act3d0',
+        'kind': 'sidestory',
+        'name': '骑兵与猎人',
+      });
+      await db.insert('collections', {
+        'id': 'act17side',
+        'kind': 'sidestory',
+        'name': '愚人号',
+      });
+
+      await db.insert('story_catalog', {
+        'story_id': 'obt/main/level_main_15-17_end.txt',
+        'collection_id': 'main_15',
+        'collection_name': '第十五章 离解复合',
+        'collection_type': 'MAINLINE',
+        'story_code': '15-17',
+        'story_name': '“她”',
+        'avg_tag': '行动后',
+        'story_sort': 1,
+      });
+      await db.insert('story_catalog', {
+        'story_id': 'obt/memory/story_kalts_1_1.txt',
+        'collection_id': 'mem_kalts',
+        'collection_name': '凯尔希',
+        'collection_type': 'MEMORY',
+        'story_code': null,
+        'story_name': '长路至此',
+        'avg_tag': '干员密录',
+        'story_sort': 1,
+      });
+
+      await db.insert('entries', {
+        'id': 'operator:char_mon3tr',
+        'type': 'operator',
+        'name': 'Mon3tr',
+      });
+      await db.insert('entries', {
+        'id': 'operator:char_002_amiya',
+        'type': 'operator',
+        'name': '阿米娅',
+      });
+      await db.insert('entries', {
+        'id': 'module:uniequip_002_amiya',
+        'type': 'module',
+        'name': 'DWDB-221E',
+      });
+      await db.insert('entry_links', {
+        'src': 'module:uniequip_002_amiya',
+        'relation': 'belongs_to',
+        'dst': 'operator:char_002_amiya',
+      });
+      await db.insert('entries', {
+        'id': 'operator_stage:mem_amiya_1',
+        'type': 'operator_stage',
+        'name': '阿米娅悖论模拟',
+      });
+      await db.insert('entry_links', {
+        'src': 'operator_stage:mem_amiya_1',
+        'relation': 'belongs_to',
+        'dst': 'operator:char_002_amiya',
+      });
+      await db.insert('entries', {
+        'id': 'roguelike_item:rogue_1/item_180',
+        'type': 'roguelike_item',
+        'name': '高卢长袍',
+        'collection_id': 'rogue_1',
+      });
+      await db.insert('entries', {
+        'id': 'roguelike_ending:rogue_5/end_4',
+        'type': 'roguelike_ending',
+        'name': '无中生有',
+        'collection_id': 'rogue_5',
+      });
+      await db.insert('entries', {
+        'id': 'sandbox_act:sandbox_1/end_3',
+        'type': 'sandbox_act',
+        'name': '结局3',
+        'collection_id': 'sandbox_1',
+      });
+      await db.insert('entries', {
+        'id': 'activity_text:act17side/item_1',
+        'type': 'activity_text',
+        'name': '随身背包',
+        'collection_id': 'act17side',
+      });
+      await db.close();
+    });
+
+    tearDown(() async {
+      await deleteTempDir(dir);
+    });
+
+    test('resolves all deterministic source kinds without guessing', () async {
+      final db = await databaseFactoryFfi.openDatabase(path);
+      try {
+        final r = await TerraTimelineSourceResolver.load(db);
+
+        final sp2 = r.resolve('第十五章 离解复合：15-17 行动后', '15-17 “她”/END/SP2');
+        expect(sp2?.kind, TimelineLinkKind.story);
+        expect(sp2?.id, 'obt/main/level_main_15-17_end.txt');
+
+        final mem = r.resolve('凯尔希：干员密录：长路至此', '凯尔希/干员密录/1');
+        expect(mem?.kind, TimelineLinkKind.story);
+        expect(mem?.id, 'obt/memory/story_kalts_1_1.txt');
+
+        final arch = r.resolve('Mon3tr：档案资料四', 'Mon3tr#干员档案');
+        expect(arch?.kind, TimelineLinkKind.entry);
+        expect(arch?.id, 'operator:char_mon3tr');
+        expect(arch?.anchor, '档案资料四');
+
+        final mod = r.resolve('阿米娅：模组【DWDB-221E】基础信息', '阿米娅#DWDB-221E');
+        expect(mod?.kind, TimelineLinkKind.entry);
+        expect(mod?.id, 'module:uniequip_002_amiya');
+
+        final paradox = r.resolve('阿米娅：悖论模拟', '阿米娅#悖论模拟');
+        expect(paradox?.kind, TimelineLinkKind.entry);
+        expect(paradox?.id, 'operator_stage:mem_amiya_1');
+
+        final relic = r.resolve(
+          '傀影与猩红孤钻：收藏品：高卢长袍 - 背景介绍',
+          '傀影与猩红孤钻/长生者宝盒#180',
+        );
+        expect(relic?.kind, TimelineLinkKind.entry);
+        expect(relic?.id, 'roguelike_item:rogue_1/item_180');
+
+        final rogueEnd = r.resolve('岁的界园志异：结局四 - 无中生有', 'RO5-END-4/NBT');
+        expect(rogueEnd?.kind, TimelineLinkKind.entry);
+        expect(rogueEnd?.id, 'roguelike_ending:rogue_5/end_4');
+
+        final sandboxEnd = r.resolve('沙中之火：结局3', 'RA-END-3/NBT');
+        expect(sandboxEnd?.kind, TimelineLinkKind.entry);
+        expect(sandboxEnd?.id, 'sandbox_act:sandbox_1/end_3');
+
+        final intel = r.resolve('骑兵与猎人', '情报处理室#骑兵与猎人');
+        expect(intel?.kind, TimelineLinkKind.collection);
+        expect(intel?.id, 'act3d0');
+
+        final actText = r.resolve('愚人号：随身背包：染血的纽扣', '愚人号/审判庭纪要#随身背包');
+        expect(actText?.kind, TimelineLinkKind.entry);
+        expect(actText?.id, 'activity_text:act17side/item_1');
+
+        final dadi1 = r.resolve('大地巡旅：5.17 大炎纵览', '大地巡旅');
+        expect(dadi1?.kind, TimelineLinkKind.material);
+        expect(dadi1?.id, '5.17 大炎纵览');
+
+        final dadi2 = r.resolve('大地巡旅：附录 泰拉纪年§历法与记年', '大地巡旅');
+        expect(dadi2?.kind, TimelineLinkKind.material);
+        expect(dadi2?.id, '附录 泰拉纪年');
+        expect(dadi2?.anchor, '历法与记年');
+
+        final url = r.resolve('追溯泰拉', 'https://www.bilibili.com/video/BV1rG411y7W3');
+        expect(url?.kind, TimelineLinkKind.url);
+        expect(url?.id, 'https://www.bilibili.com/video/BV1rG411y7W3');
+
+        final wiki = r.resolve('ORACLE DATABASE：销钉', 'ORACLE_DATABASE/index/pv4');
+        expect(wiki?.kind, TimelineLinkKind.wiki);
+        expect(wiki?.id, 'ORACLE_DATABASE/index/pv4');
+      } finally {
+        await db.close();
+      }
+    });
+
+    test('writes extended columns, supports reverse queries, and reads legacy 5-col DBs',
+        () async {
+      final db = await databaseFactoryFfi.openDatabase(path);
+      try {
+        const sample = r'''
+==结晶纪元==
+====1097 年====
+{|class="wikitable"
+|-
+!11 月
+|{{并行折叠框|阿米娅检查模组并阅读情报|* 阿米娅：[[阿米娅#DWDB-221E|模组【DWDB-221E】基础信息]]
+* [[情报处理室#骑兵与猎人|骑兵与猎人]]
+* [[大地巡旅]]：5.17 大炎纵览
+* [https://www.bilibili.com/video/BV1rG411y7W3 追溯泰拉]}}
+|}
+''';
+        await writeTerraTimeline(db, parseTerraTimeline(sample), revision: '99');
+        final loaded = (await loadTerraTimeline(db))!;
+        final sources = loaded.events.single.sources;
+        expect(sources[0].linkKind, TimelineLinkKind.entry);
+        expect(sources[0].linkId, 'module:uniequip_002_amiya');
+        expect(sources[1].linkKind, TimelineLinkKind.collection);
+        expect(sources[1].linkId, 'act3d0');
+        expect(sources[2].linkKind, TimelineLinkKind.material);
+        expect(sources[3].linkKind, TimelineLinkKind.url);
+
+        final byEntry = await timelineEventIdsForEntry(
+          db,
+          'module:uniequip_002_amiya',
+        );
+        expect(byEntry, [loaded.events.single.id]);
+        final byCollection = await timelineEventIdsForCollection(db, 'act3d0');
+        expect(byCollection, [loaded.events.single.id]);
+
+        // Legacy 5-column table without link_kind / link_id / link_anchor
+        await db.execute('DROP TABLE $terraTimelineSourcesTable');
+        await db.execute('''
+          CREATE TABLE $terraTimelineSourcesTable (
+            event_id TEXT NOT NULL,
+            sort     INTEGER NOT NULL,
+            label    TEXT NOT NULL,
+            target   TEXT,
+            story_id TEXT,
+            PRIMARY KEY (event_id, sort)
+          )
+        ''');
+        await db.insert(terraTimelineSourcesTable, {
+          'event_id': loaded.events.single.id,
+          'sort': 0,
+          'label': 'Mon3tr：档案资料四',
+          'target': 'Mon3tr#干员档案',
+          'story_id': null,
+        });
+        final legacyLoaded = (await loadTerraTimeline(db))!;
+        expect(legacyLoaded.events.single.sources.single.linkKind, isNull);
+        final resolver = await TerraTimelineSourceResolver.load(db);
+        final fallback = resolver.resolve(
+          legacyLoaded.events.single.sources.single.label,
+          legacyLoaded.events.single.sources.single.target,
+        );
+        expect(fallback?.kind, TimelineLinkKind.entry);
+        expect(fallback?.id, 'operator:char_mon3tr');
+      } finally {
+        await db.close();
+      }
+    });
   });
 }
