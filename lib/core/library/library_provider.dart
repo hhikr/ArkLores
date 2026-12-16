@@ -1,10 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqflite_common/sqlite_api.dart' show DatabaseExecutor;
 
 import '../agent/agent_provider.dart' show gameStoreProvider;
 import '../gamedata/game.dart';
 import '../gamedata/gamedata_provider.dart' show installedOf;
+import '../gamedata/story_art_pack_provider.dart';
 import '../gamedata/terra_timeline.dart';
+import '../gamedata/terra_timeline_source_resolver.dart';
 import '../llm/llm_provider.dart' show embeddingClientProvider;
 import '../userdata/user_data_provider.dart';
 import '../userdata/user_data_store.dart';
@@ -84,6 +88,111 @@ final terraTimelineProvider =
   ),
 );
 
+/// Runtime fallback source resolver for legacy databases whose
+/// `terra_timeline_sources` rows lack pre-resolved `link_kind`/`link_id`.
+final terraTimelineResolverProvider =
+    FutureProvider.autoDispose<TerraTimelineSourceResolver?>(
+  (ref) async => _query<TerraTimelineSourceResolver?>(
+    ref,
+    TerraTimelineSourceResolver.load,
+    game: Game.arknights,
+  ),
+);
+
+/// Reverse index: timeline event IDs referencing [collectionId].
+final timelineEventsForCollectionProvider =
+    FutureProvider.autoDispose.family<List<String>, String>(
+  (ref, collectionId) async =>
+      await _query<List<String>>(
+        ref,
+        (db) => timelineEventIdsForCollection(db, collectionId),
+        game: Game.arknights,
+      ) ??
+      const [],
+);
+
+/// Reverse index: timeline event IDs referencing [entryId].
+final timelineEventsForEntryProvider =
+    FutureProvider.autoDispose.family<List<String>, String>(
+  (ref, entryId) async =>
+      await _query<List<String>>(
+        ref,
+        (db) => timelineEventIdsForEntry(db, entryId),
+        game: Game.arknights,
+      ) ??
+      const [],
+);
+
+/// Thumbnail bytes resolved locally for a timeline event:
+/// 1) First CG/scene of its linked `storyId` from `story_art_pack`;
+/// 2) First matched character portrait sprite from `portrait_bases`;
+/// 3) Null when no art pack is installed or nothing matches.
+final timelineEventThumbProvider = FutureProvider.autoDispose
+    .family<({Uint8List bytes, bool isPortrait})?, ({String? storyId, String? speaker})>(
+  (ref, key) async {
+    try {
+      final pack = await ref.watch(storyArtPackProvider.future);
+      if (key.storyId != null && key.storyId!.isNotEmpty) {
+        final shot = await _query<({String image, String kind})?>(
+          ref,
+          (db) async {
+            final has = (await db.rawQuery(
+              "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'story_art'",
+            ))
+                .isNotEmpty;
+            if (!has) return null;
+            final rows = await db.rawQuery(
+              'SELECT image, kind FROM story_art WHERE story_id = ? '
+              "ORDER BY CASE WHEN kind = 'cg' THEN 0 ELSE 1 END, line_index LIMIT 1",
+              [key.storyId],
+            );
+            if (rows.isEmpty) return null;
+            return (
+              image: '${rows.first['image']}',
+              kind: '${rows.first['kind']}',
+            );
+          },
+          game: Game.arknights,
+        );
+        if (shot != null) {
+          final img = await pack.artImage(shot.image, shot.kind);
+          if (img != null) {
+            return (bytes: img.webp, isPortrait: false);
+          }
+        }
+      }
+      if (key.speaker != null && key.speaker!.isNotEmpty) {
+        final sprite = await _query<String?>(
+          ref,
+          (db) async {
+            final has = (await db.rawQuery(
+              "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'speaker_portraits'",
+            ))
+                .isNotEmpty;
+            if (!has) return null;
+            final rows = await db.rawQuery(
+              'SELECT sprite FROM speaker_portraits WHERE speaker = ? '
+              'ORDER BY count DESC LIMIT 1',
+              [key.speaker],
+            );
+            return rows.isEmpty ? null : rows.first['sprite'] as String?;
+          },
+          game: Game.arknights,
+        );
+        if (sprite != null && sprite.isNotEmpty) {
+          final layers = await pack.layers(sprite);
+          if (layers != null && !layers.blank) {
+            return (bytes: layers.base, isPortrait: true);
+          }
+        }
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  },
+);
+
 final codexTypesProvider =
     FutureProvider.autoDispose.family<List<({String type, int count})>, Game>(
   (ref, game) async =>
@@ -95,6 +204,21 @@ final collectionsOfKindProvider =
   (ref, kind) async =>
       await _query(ref, (db) => collectionsOfKind(db, kind), id: kind) ??
       const [],
+);
+
+/// All collections bundled in Story Archives (mainline, SideStory, ministory).
+final archiveCollectionsProvider =
+    FutureProvider.autoDispose<List<LibraryCollection>>(
+  (ref) async =>
+      await _query(ref, archiveCollections, game: Game.arknights) ?? const [],
+);
+
+/// Official storyline groups (曲谱) covering mainline, SideStory, and
+/// mini-stories (empty when the installed database has no `storylines` tables).
+final allStorylinesProvider =
+    FutureProvider.autoDispose<List<StorylineGroup>>(
+  (ref) async =>
+      await _query(ref, allStorylines, game: Game.arknights) ?? const [],
 );
 
 /// Official storyline groups for the Arknights SideStory shelf (empty when

@@ -21,9 +21,10 @@ import 'library_widgets.dart';
 /// place — record sets (密录), modules, skins, paradox simulation stages and
 /// the profile text.
 class OperatorPage extends ConsumerWidget {
-  const OperatorPage({super.key, required this.entryId});
+  const OperatorPage({super.key, required this.entryId, this.focusSection});
 
   final String entryId;
+  final String? focusSection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
