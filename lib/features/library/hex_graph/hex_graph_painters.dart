@@ -124,7 +124,7 @@ class MicroNodeSpec {
 
   Rect get cardBounds {
     if (isBranchPortal) {
-      return Rect.fromCenter(center: pos, width: 116, height: 48);
+      return Rect.fromCenter(center: pos, width: 128, height: 48);
     }
     final stripWidth = title.length >= 6 ? 102.0 : 74.0;
     return Rect.fromLTWH(
@@ -801,9 +801,9 @@ class CompactSquareNodeTile extends StatelessWidget {
   }
 
   Widget _buildBranchPortal() => ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 116, minHeight: 48),
+        constraints: const BoxConstraints(minWidth: 128, minHeight: 48),
         child: Container(
-          width: 116,
+          width: 128,
           decoration: BoxDecoration(
             color: const Color(0xFF1A1D22).withValues(alpha: 0.94),
             border: Border.all(
@@ -817,25 +817,30 @@ class CompactSquareNodeTile extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Container(
-                    color: const Color(0xFF333944),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 1,
-                    ),
-                    child: Text(
-                      spec.branchTag ?? spec.code,
-                      style: sairaStyle(
-                        size: 12,
-                        weight: 700,
-                        width: 82,
-                        color: const Color(0xFFD1D5DB),
-                        height: 1.0,
+                  Flexible(
+                    child: Container(
+                      color: const Color(0xFF333944),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
+                      child: Text(
+                        spec.branchTag ?? spec.code,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sairaStyle(
+                          size: 12,
+                          weight: 700,
+                          width: 82,
+                          color: const Color(0xFFD1D5DB),
+                          height: 1.0,
+                        ),
                       ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 4),
                   const Icon(
                     Icons.open_in_new_sharp,
                     size: 12,

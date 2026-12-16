@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:arklores/core/library/library_provider.dart';
 import 'package:arklores/core/library/library_queries.dart';
-import 'package:arklores/features/library/shelf_page.dart';
+import 'package:arklores/features/library/story_archives_page.dart';
+import 'package:arklores/features/library/storyline_detail_page.dart';
 import 'package:arklores/main.dart' show buildAppTheme;
 import 'package:arklores/shared/l10n/generated/app_localizations.dart';
 import 'package:arklores/shared/providers/theme_provider.dart';
@@ -148,6 +149,11 @@ void main() {
           collectionsOfKindProvider('sidestory').overrideWith(
             (ref) async => const [col3, col2, colSolo, col1],
           ),
+          allStorylinesProvider
+              .overrideWith((ref) async => sampleStorylines),
+          archiveCollectionsProvider.overrideWith(
+            (ref) async => const [col3, colMini, col2, colSolo, colMain7, col1],
+          ),
           sideStoryStorylinesProvider
               .overrideWith((ref) async => sampleStorylines),
           collectionWordCountsProvider.overrideWith(
@@ -175,38 +181,54 @@ void main() {
     );
   }
 
-  testWidgets('SideStory shelf 3-way sort and 2-level Storyline view',
-      (tester) async {
+  testWidgets(
+      'StoryArchivesPage shows search, Movements, Categories, and flat list; '
+      'Movements opens 2-level Storyline view', (tester) async {
     await tester.runAsync(_loadRealFonts);
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(buildApp(const ShelfPage(kind: 'sidestory')));
+    await tester.pumpWidget(buildApp(const StoryArchivesPage()));
     await tester.pumpAndSettle();
 
-    // 3-way SegmentedChoice is visible.
-    expect(find.text('时间'), findsOneWidget);
-    expect(find.text('字数'), findsOneWidget);
-    expect(find.text('故事线'), findsOneWidget);
+    // Top search, Movements ("曲谱"), Categories ("分类"), and flat list below.
+    expect(find.byKey(const ValueKey('archives-filter')), findsOneWidget);
+    expect(find.byKey(const ValueKey('archives-movements')), findsOneWidget);
+    expect(find.byKey(const ValueKey('archives-categories')), findsOneWidget);
+    expect(find.byKey(const ValueKey('archives-sort')), findsOneWidget);
+    expect(find.text('曲谱'), findsOneWidget);
+    expect(find.text('分类'), findsOneWidget);
+    expect(find.text('追迹日落以西'), findsOneWidget);
 
-    // Switch to Storyline (Level 1).
-    await tester.tap(find.text('故事线'));
+    // Open Movements ("曲谱" defaults to landscape hex graph).
+    await tester.tap(find.byKey(const ValueKey('archives-movements')));
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const ValueKey('storylines-macro-viewport')), findsOneWidget);
+    expect(find.text('方舟'), findsAtLeastNWidgets(1));
+
+    // Drill into continuous storyline "方舟" micro hex graph
+    await tester.tap(find.byKey(const ValueKey('storyline-macro-ssLine_1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('storylines-micro-viewport-ssLine_1')), findsOneWidget);
+    expect(find.text('生于黑夜'), findsAtLeastNWidgets(1));
+
+    // Switch to portrait fallback list and verify 2-level portrait view
+    await tester.tap(find.byTooltip('切换竖屏列表'));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('storyline-group-list')), findsOneWidget);
     expect(find.text('方舟'), findsOneWidget);
     expect(find.text('其他故事'), findsOneWidget);
     await shoot(tester, 'storyline_level1_light');
 
-    // Open Level 2 for the continuous storyline.
+    // Open Level 2 for the continuous storyline in portrait fallback.
     await tester.tap(find.byKey(const ValueKey('storyline-group-ssLine_1')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('storyline-detail-list')), findsOneWidget);
     expect(find.text('按时间先后串联阅读'), findsOneWidget);
-    expect(find.text('后续'), findsOneWidget);
-    expect(find.text('主线'), findsOneWidget);
+    expect(find.text('▼ 后续 · 主线'), findsOneWidget);
     expect(find.text('故事集'), findsOneWidget);
 
     // Earliest to latest vertical order.
@@ -219,6 +241,69 @@ void main() {
     expect(y2, lessThan(y3));
 
     await shoot(tester, 'storyline_level2_light');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'StorylineDetailPage handles leading BEFORE link and animated flow cleanly',
+      (tester) async {
+    await tester.runAsync(_loadRealFonts);
+    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+
+    const groupWithBefore = StorylineGroup(
+      id: 'ssLine_before_test',
+      name: '示例乐章',
+      type: 'CONTINUE',
+      sortOrder: 2,
+      nodes: [
+        StorylineNode(
+          locationId: 'b1',
+          collection: colMain7,
+          nodeType: 'BEFORE',
+          storySetType: 'MAINLINE',
+          sortOrder: 1,
+        ),
+        StorylineNode(
+          locationId: 'p1',
+          collection: colMini,
+          nodeType: 'STORY_SET',
+          storySetType: 'COLLECT',
+          sortOrder: 2,
+        ),
+        StorylineNode(
+          locationId: 'a1',
+          collection: col1,
+          nodeType: 'AFTER',
+          storySetType: 'SS',
+          sortOrder: 3,
+        ),
+        StorylineNode(
+          locationId: 'p2',
+          collection: col2,
+          nodeType: 'STORY_SET',
+          storySetType: 'SS',
+          sortOrder: 4,
+        ),
+        StorylineNode(
+          locationId: 'p3',
+          collection: col3,
+          nodeType: 'STORY_SET',
+          storySetType: 'SS',
+          sortOrder: 5,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      buildApp(const StorylineDetailPage(group: groupWithBefore)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('▲ 前置 · 主线'), findsOneWidget);
+    expect(find.text('▼ 后续 · SideStory'), findsOneWidget);
+    await shoot(tester, 'storyline_before_and_flow');
     expect(tester.takeException(), isNull);
   });
 }
