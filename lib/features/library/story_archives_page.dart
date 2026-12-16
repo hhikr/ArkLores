@@ -521,7 +521,19 @@ class _StoryMovementsPageState extends ConsumerState<StoryMovementsPage>
         ? '所有故事 · 曲谱图谱'
         : (activeGroup.isFallback ? context.t.storylineOther : activeGroup.name);
 
-    return Scaffold(
+    return PopScope(
+      canPop: !_searchOpen && !drawerOpen && !inMicro,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_searchOpen) {
+          setState(() => _searchOpen = false);
+        } else if (drawerOpen) {
+          setState(() => _selectedCollectionId = null);
+        } else if (inMicro) {
+          _exitToMacro(groups);
+        }
+      },
+      child: Scaffold(
       backgroundColor: const Color(0xFF868D96),
       body: Stack(
         fit: StackFit.expand,
@@ -664,6 +676,7 @@ class _StoryMovementsPageState extends ConsumerState<StoryMovementsPage>
             ),
         ],
       ),
+    ),
     );
   }
 
@@ -733,6 +746,7 @@ class _StoryMovementsPageState extends ConsumerState<StoryMovementsPage>
       zoomOutThreshold: 0.78,
       onZoomOutToMacro: () => _exitToMacro(groups),
       onTapBlank: () => setState(() => _hudHidden = !_hudHidden),
+      extraRightPad: _selectedCollectionId != null ? 368.0 : 0.0,
       worldPainter: MicroStrictHexEdgePainter(
         radius: layout.radius,
         origin: layout.origin,

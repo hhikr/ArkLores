@@ -265,7 +265,7 @@ HexMicroGraphData buildTimelineMicroLayout(
   Map<String, String> artKeys = const {},
 }) {
   const radius = 18.0;
-  const origin = Offset(96, 232);
+  const origin = Offset(96, 272);
   final hasScope = scopedEventIds != null && scopedEventIds.isNotEmpty;
   final isParallelView = groupKey == parallelTimelineClusterId;
 

@@ -26,6 +26,11 @@ class ImmersiveGraphScope extends StatefulWidget {
 
 class _ImmersiveGraphScopeState extends State<ImmersiveGraphScope>
     with RouteAware {
+  /// Active visible scopes currently requesting landscape + immersiveSticky.
+  /// Prevents a popped graph route's `dispose()` from clobbering an underlying
+  /// graph route that already resumed in `didPopNext()`.
+  static final Set<_ImmersiveGraphScopeState> _activeLandscapeScopes = {};
+
   ModalRoute<void>? _route;
   bool _covered = false;
 
@@ -57,7 +62,10 @@ class _ImmersiveGraphScopeState extends State<ImmersiveGraphScope>
   @override
   void didPushNext() {
     _covered = true;
-    _restoreDefault();
+    _activeLandscapeScopes.remove(this);
+    if (_activeLandscapeScopes.isEmpty) {
+      _restoreDefault();
+    }
   }
 
   @override
@@ -69,12 +77,16 @@ class _ImmersiveGraphScopeState extends State<ImmersiveGraphScope>
   @override
   void dispose() {
     appRouteObserver.unsubscribe(this);
-    _restoreDefault();
+    _activeLandscapeScopes.remove(this);
+    if (_activeLandscapeScopes.isEmpty) {
+      _restoreDefault();
+    }
     super.dispose();
   }
 
   void _applyCurrent() {
-    if (widget.landscape) {
+    if (widget.landscape && !_covered) {
+      _activeLandscapeScopes.add(this);
       unawaited(
         SystemChrome.setPreferredOrientations(const [
           DeviceOrientation.landscapeLeft,
@@ -85,7 +97,10 @@ class _ImmersiveGraphScopeState extends State<ImmersiveGraphScope>
         SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
       );
     } else {
-      _restoreDefault();
+      _activeLandscapeScopes.remove(this);
+      if (_activeLandscapeScopes.isEmpty) {
+        _restoreDefault();
+      }
     }
   }
 

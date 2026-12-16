@@ -102,10 +102,17 @@ class HexGraphCameraController extends ChangeNotifier {
     required Duration duration,
     required Size worldSize,
     required Size viewport,
+    double extraRightPad = 0.0,
   }) {
     if (duration == Duration.zero || deltaTranslation.distance < 2.0) return;
     final rawTarget = _translation + deltaTranslation;
-    final clamped = clampTranslation(rawTarget, _scale, worldSize, viewport);
+    final clamped = clampTranslation(
+      rawTarget,
+      _scale,
+      worldSize,
+      viewport,
+      extraRightPad: extraRightPad,
+    );
     _animateRaw(
       targetTranslation: clamped,
       targetScale: _scale,
@@ -150,13 +157,14 @@ class HexGraphCameraController extends ChangeNotifier {
     Offset t,
     double s,
     Size worldSize,
-    Size viewport,
-  ) {
+    Size viewport, {
+    double extraRightPad = 0.0,
+  }) {
     final scaledW = worldSize.width * s;
     final scaledH = worldSize.height * s;
     const padX = 140.0;
     const padY = 90.0;
-    final minX = math.min(padX, viewport.width - scaledW - padX);
+    final minX = math.min(padX, viewport.width - extraRightPad - scaledW - padX);
     final maxX = math.max(padX, viewport.width - scaledW + padX);
     final minY = math.min(padY, viewport.height - scaledH - padY);
     final maxY = math.max(padY, viewport.height - scaledH + padY);
@@ -196,6 +204,7 @@ class HexGraphViewport extends StatefulWidget {
     this.onTapBlank,
     this.onDoubleTapReset,
     this.cullMargin = 160.0,
+    this.extraRightPad = 0.0,
   });
 
   final HexGraphCameraController camera;
@@ -212,6 +221,7 @@ class HexGraphViewport extends StatefulWidget {
   final VoidCallback? onTapBlank;
   final VoidCallback? onDoubleTapReset;
   final double cullMargin;
+  final double extraRightPad;
 
   @override
   State<HexGraphViewport> createState() => _HexGraphViewportState();
@@ -285,6 +295,7 @@ class _HexGraphViewportState extends State<HexGraphViewport>
               nextScale,
               widget.worldSize,
               viewport,
+              extraRightPad: widget.extraRightPad,
             );
             widget.camera.setTransform(
               translation: clamped,
@@ -312,6 +323,7 @@ class _HexGraphViewportState extends State<HexGraphViewport>
                 duration: Motion.of(context, Motion.shutterOut),
                 worldSize: widget.worldSize,
                 viewport: viewport,
+                extraRightPad: widget.extraRightPad,
               );
             }
           },

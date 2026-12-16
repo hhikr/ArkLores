@@ -116,6 +116,59 @@ void main() {
     );
   });
 
+  testWidgets(
+      'popping stacked ImmersiveGraphScope keeps underlying graph locked to landscape',
+      (tester) async {
+    late BuildContext graphACtx;
+    late BuildContext graphBCtx;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorObservers: [appRouteObserver],
+        home: ImmersiveGraphScope(
+          landscape: true,
+          child: Builder(
+            builder: (ctx) {
+              graphACtx = ctx;
+              return const Scaffold(body: Text('graph-a'));
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Push Graph B directly on top of Graph A
+    Navigator.of(graphACtx).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ImmersiveGraphScope(
+          landscape: true,
+          child: Builder(
+            builder: (ctx) {
+              graphBCtx = ctx;
+              return const Scaffold(body: Text('graph-b'));
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Pop Graph B back to Graph A -> dispose of B must NOT clobber A's landscape lock
+    calls.clear();
+    Navigator.of(graphBCtx).pop();
+    await tester.pumpAndSettle();
+
+    expect(
+      calls.where((c) => c.$1 == 'SystemChrome.setPreferredOrientations').last.$2,
+      ['DeviceOrientation.landscapeLeft', 'DeviceOrientation.landscapeRight'],
+    );
+    expect(
+      calls.where((c) => c.$1 == 'SystemChrome.setEnabledSystemUIMode').last.$2,
+      'SystemUiMode.immersiveSticky',
+    );
+  });
+
   testWidgets('askDraftRequestProvider prefills AiChatPage composer without auto-sending',
       (tester) async {
     late WidgetRef capturedRef;

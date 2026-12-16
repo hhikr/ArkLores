@@ -2,6 +2,9 @@ import 'package:arklores/core/gamedata/story_art_pack_provider.dart';
 import 'package:arklores/core/gamedata/terra_timeline.dart';
 import 'package:arklores/core/library/library_provider.dart';
 import 'package:arklores/core/library/portrait_provider.dart';
+import 'package:arklores/core/materials/material_document.dart';
+import 'package:arklores/core/materials/material_provider.dart';
+import 'package:arklores/core/materials/material_store.dart';
 import 'package:arklores/features/library/terra_timeline_page.dart';
 import 'package:arklores/main.dart' show appRouteObserver;
 import 'package:arklores/shared/l10n/generated/app_localizations.dart';
@@ -142,5 +145,97 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('3/3'), findsOneWidget);
     expect(find.textContaining('卡西米尔大骑士领锦标赛'), findsOneWidget);
+
+    // System back closes drawer first, then micro -> macro, instead of popping route
+    final nav = Navigator.of(tester.element(find.byType(TerraTimelinePage)));
+    await nav.maybePop();
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('切换竖屏列表'), findsOneWidget);
+
+    // Switching to portrait fallback preserves scoped filter banner & filtered list
+    await tester.tap(find.byTooltip('切换竖屏列表'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('筛选：阿米娅'), findsOneWidget);
+    expect(find.textContaining('霜星离世'), findsNothing);
+    expect(find.textContaining('卡西米尔大骑士领锦标赛'), findsOneWidget);
   });
+
+  testWidgets('tapping 《大地巡旅》 source loads documents asynchronously without pre-warming materialLibraryProvider',
+      (tester) async {
+    final doc = MaterialDocument(
+      id: 'terra/ch5_ursus',
+      sourceId: 'terra',
+      title: '第五章 泰拉诸国 乌萨斯',
+      body: '乌萨斯帝国位于泰拉北方，切尔诺伯格为其核心移动城市之一。',
+      blocks: const [
+        MaterialBlock('乌萨斯帝国位于泰拉北方，切尔诺伯格为其核心移动城市之一。', '乌萨斯'),
+      ],
+    );
+    final store = _FakeMaterialStore([doc]);
+
+    final terraTimeline = TerraTimeline(
+      revision: '1',
+      events: const [
+        TimelineEvent(
+          id: 'timeline/m1',
+          sort: 0,
+          era: '结晶纪元',
+          heading: '1097 年',
+          yearFrom: 1097,
+          timeLabel: '1 月',
+          content: '乌萨斯核心城切尔诺伯格发生剧变。',
+          sources: [
+            TimelineSource(
+              label: '《大地巡旅》5.3 乌萨斯',
+              linkKind: TimelineLinkKind.material,
+              linkId: '5.3 乌萨斯',
+              linkAnchor: '乌萨斯',
+            ),
+          ],
+        ),
+      ],
+    );
+
+    tester.view.physicalSize = const Size(915, 412);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          terraTimelineProvider.overrideWith((_) async => terraTimeline),
+          allStorylinesProvider.overrideWith((_) async => const []),
+          highlightNamesProvider.overrideWith((_) async => const <String>[]),
+          storyArtPackProvider.overrideWith((_) async => throw StateError('no art')),
+          materialStoreProvider.overrideWith((_) async => store),
+          citedMaterialProvider(doc.pageId).overrideWith((_) async => doc),
+        ],
+        child: MaterialApp(
+          navigatorObservers: [appRouteObserver],
+          locale: const Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const TerraTimelinePage(focusEventId: 'timeline/m1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('5.3 乌萨斯'));
+    await tester.pumpAndSettle();
+
+    // Must open cited chapter content rather than failing with uninitialized docs toast
+    expect(find.textContaining('乌萨斯帝国位于泰拉北方'), findsOneWidget);
+  });
+}
+
+class _FakeMaterialStore implements MaterialStore {
+  _FakeMaterialStore(this._docs);
+  final List<MaterialDocument> _docs;
+
+  @override
+  Future<List<MaterialDocument>> documents({String? sourceId}) async => _docs;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -151,8 +151,14 @@ void main() {
     final micro = buildTimelineMicroLayout('1097 年', events);
     expect(micro.nodes.length, events.length);
 
-    // Zero pairwise overlap between rendered card bounding rects
+    // Zero pairwise overlap and zero collision with PhaseHeaderSpec bar (y <= 101)
     for (var i = 0; i < micro.nodes.length; i++) {
+      expect(
+        micro.nodes[i].cardBounds.top,
+        greaterThanOrEqualTo(102.0),
+        reason:
+            'Node ${micro.nodes[i].id} top ${micro.nodes[i].cardBounds.top} collides with phase header bar',
+      );
       for (var j = i + 1; j < micro.nodes.length; j++) {
         expect(
           micro.nodes[i].cardBounds.overlaps(micro.nodes[j].cardBounds),

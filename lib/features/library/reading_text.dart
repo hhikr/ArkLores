@@ -455,6 +455,7 @@ class _ProfileSliverState extends ConsumerState<ProfileSliver> {
   late List<_ProfilePart> _parts = _parse(widget.text);
   final GlobalKey _focusKey = GlobalKey();
   bool _scrolledToFocus = false;
+  int _focusScrollAttempts = 0;
 
   int? _focusedIndex() {
     final target = widget.focusSection?.trim();
@@ -472,19 +473,50 @@ class _ProfileSliverState extends ConsumerState<ProfileSliver> {
     return baseOpen != _toggled.contains(i);
   }
 
+  int _estimatedRowIndexBefore(int focused, bool openByDefault) {
+    var count = 0;
+    for (var i = 0; i < focused && i < _parts.length; i++) {
+      final p = _parts[i];
+      if (p.title != null) count++;
+      if (p.title == null || _isOpen(i, openByDefault, focused)) {
+        count += p.voices.isNotEmpty ? p.voices.length : p.paragraphs.length;
+      }
+    }
+    return count;
+  }
+
   void _scheduleFocusScroll() {
-    if (_scrolledToFocus || _focusedIndex() == null) return;
+    final focused = _focusedIndex();
+    if (_scrolledToFocus || focused == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _scrolledToFocus) return;
       final ctx = _focusKey.currentContext;
-      if (ctx == null) return;
-      _scrolledToFocus = true;
-      Scrollable.ensureVisible(
-        ctx,
-        alignment: 0.15,
-        duration: Motion.of(context, Motion.row),
-        curve: Motion.ease,
-      );
+      if (ctx != null) {
+        _scrolledToFocus = true;
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.15,
+          duration: Motion.of(context, Motion.row),
+          curve: Motion.ease,
+        );
+        return;
+      }
+      final scrollable = Scrollable.maybeOf(context);
+      if (scrollable == null || _focusScrollAttempts >= 6) return;
+      _focusScrollAttempts++;
+      final openByDefault = ref.read(profileSectionsOpenProvider);
+      final rowsBefore = _estimatedRowIndexBefore(focused, openByDefault);
+      final pos = scrollable.position;
+      if (pos.hasPixels && pos.hasContentDimensions) {
+        final step = _focusScrollAttempts == 1
+            ? (rowsBefore * 42.0)
+            : (pos.pixels + pos.viewportDimension * 0.75);
+        final next = step.clamp(pos.minScrollExtent, pos.maxScrollExtent);
+        if ((next - pos.pixels).abs() > 1.0) {
+          pos.jumpTo(next);
+          _scheduleFocusScroll();
+        }
+      }
     });
   }
 
@@ -514,9 +546,13 @@ class _ProfileSliverState extends ConsumerState<ProfileSliver> {
       _parts = _parse(widget.text);
       _toggled.clear();
       _scrolledToFocus = false;
+      _focusScrollAttempts = 0;
       _scheduleFocusScroll();
     } else if (old.focusSection != widget.focusSection) {
+      final focused = _focusedIndex();
+      if (focused != null) _toggled.remove(focused);
       _scrolledToFocus = false;
+      _focusScrollAttempts = 0;
       _scheduleFocusScroll();
     }
   }

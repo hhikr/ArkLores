@@ -341,7 +341,9 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
           ),
         );
       case TimelineLinkKind.material:
-        final docs = ref.read(materialLibraryProvider).documents;
+        final store = await ref.read(materialStoreProvider.future);
+        final docs = await store.documents();
+        if (!context.mounted) return;
         final match = matchTerraMaterial(
           docs,
           sourceLabel: source.label,
@@ -350,9 +352,7 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
           eventYear: event.yearFrom,
         );
         if (match == null) {
-          if (context.mounted) {
-            showToast(context, '未在《大地巡旅》中定位到对应章节');
-          }
+          showToast(context, '未在《大地巡旅》中定位到对应章节');
           return;
         }
         await pushSubpageFromGraph(
@@ -368,7 +368,13 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
           ),
         );
       case TimelineLinkKind.wiki:
-        final encoded = Uri.encodeComponent(resolved.id.split('#').first);
+        final encoded = resolved.id
+            .split('#')
+            .first
+            .replaceAll(' ', '_')
+            .split('/')
+            .map(Uri.encodeComponent)
+            .join('/');
         final anchor = resolved.anchor == null || resolved.anchor!.isEmpty
             ? ''
             : '#${Uri.encodeComponent(resolved.anchor!)}';
@@ -511,7 +517,19 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
         ? normalGroups[activeNormalIndex + 1]
         : null;
 
-    return Scaffold(
+    return PopScope(
+      canPop: !_searchOpen && !drawerOpen && !inMicro,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_searchOpen) {
+          setState(() => _searchOpen = false);
+        } else if (drawerOpen) {
+          setState(() => _selectedEventId = null);
+        } else if (inMicro) {
+          _exitToMacro(data);
+        }
+      },
+      child: Scaffold(
       backgroundColor: const Color(0xFF868D96),
       body: Stack(
         fit: StackFit.expand,
@@ -590,7 +608,27 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
               }
             },
             onSearch: () => setState(() => _searchOpen = true),
-            onToggleOrientation: () => setState(() => _landscapeMode = false),
+            onToggleOrientation: () {
+              setState(() {
+                _landscapeMode = false;
+                if (_activeGroup != null &&
+                    _activeGroup != parallelTimelineClusterId) {
+                  _portraitGroup = _activeGroup;
+                }
+              });
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted) return;
+                final ctx = _portraitFocusKey.currentContext;
+                if (ctx != null) {
+                  Scrollable.ensureVisible(
+                    ctx,
+                    alignment: 0.15,
+                    duration: Motion.of(context, Motion.row),
+                    curve: Motion.ease,
+                  );
+                }
+              });
+            },
             onBottomLeftTap:
                 !inMicro && storylines.isNotEmpty ? () => _cycleOverlay(storylines) : null,
             scopeBanner: _scopedIds == null
@@ -664,6 +702,7 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
             ),
         ],
       ),
+    ),
     );
   }
 
@@ -731,6 +770,7 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
       zoomOutThreshold: 0.78,
       onZoomOutToMacro: () => _exitToMacro(data),
       onTapBlank: () => setState(() => _hudHidden = !_hudHidden),
+      extraRightPad: _selectedEventId != null ? 368.0 : 0.0,
       worldPainter: MicroStrictHexEdgePainter(
         radius: layout.radius,
         origin: layout.origin,
@@ -759,16 +799,25 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
   Widget _buildPortraitFallback(BuildContext context, TerraTimeline data) {
     final theme = ref.watch(themeProvider);
     final runtimeResolver = ref.watch(terraTimelineResolverProvider).valueOrNull;
+    final names = ref.watch(highlightNamesProvider).valueOrNull;
+    final matcher = names != null && names.isNotEmpty ? SpeakerMatcher(names) : null;
+    final scopedSet = _scopedIds?.toSet();
+    final baseEvents = scopedSet == null
+        ? data.events
+        : [for (final e in data.events) if (scopedSet.contains(e.id)) e];
     final groups = <String, int>{};
-    for (final e in data.events) {
+    for (final e in baseEvents) {
       groups.update(timelineGroupOf(e), (n) => n + 1, ifAbsent: () => 1);
     }
+    final activePortraitGroup =
+        _portraitGroup != null && groups.containsKey(_portraitGroup)
+            ? _portraitGroup
+            : null;
     final words = searchWords(_portraitQuery);
-    final scopedSet = _scopedIds?.toSet();
     final shown = [
-      for (final e in data.events)
-        if ((scopedSet == null || scopedSet.contains(e.id)) &&
-            (_portraitGroup == null || timelineGroupOf(e) == _portraitGroup) &&
+      for (final e in baseEvents)
+        if ((activePortraitGroup == null ||
+                timelineGroupOf(e) == activePortraitGroup) &&
             words.every(
               (w) =>
                   e.content.contains(w) ||
@@ -800,6 +849,32 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
       ],
       body: Column(
         children: [
+          if (scopedSet != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '筛选：${_scopeLabel ?? '关联事件'}（${baseEvents.length} 条）',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.ui(13, weight: 700, color: theme.trace),
+                    ),
+                  ),
+                  AppButton(
+                    '显示全部',
+                    small: true,
+                    kind: ButtonKind.quiet,
+                    onPressed: () => setState(() {
+                      _scopedIds = null;
+                      _scopeLabel = null;
+                      _portraitGroup = null;
+                    }),
+                  ),
+                ],
+              ),
+            ),
           FilterField(
             hint: context.t.terraTimelineFilterHint,
             onChanged: (v) {
@@ -817,15 +892,15 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
               children: [
                 FilterBlock(
                   label: context.t.libraryAllEntries,
-                  count: data.events.length,
-                  selected: _portraitGroup == null,
+                  count: baseEvents.length,
+                  selected: activePortraitGroup == null,
                   onTap: () => setState(() => _portraitGroup = null),
                 ),
                 for (final g in groups.entries)
                   FilterBlock(
                     label: g.key,
                     count: g.value,
-                    selected: _portraitGroup == g.key,
+                    selected: activePortraitGroup == g.key,
                     onTap: () => setState(() => _portraitGroup = g.key),
                   ),
               ],
@@ -859,6 +934,7 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
                         marked: e.id == _selectedEventId,
                         words: words,
                         theme: theme,
+                        matcher: matcher,
                         runtimeResolver: runtimeResolver,
                         onOpenSource: (s) =>
                             _openSource(context, e, s, runtimeResolver),
@@ -1434,6 +1510,7 @@ class _PortraitEventTile extends StatelessWidget {
     required this.marked,
     required this.words,
     required this.theme,
+    required this.matcher,
     required this.runtimeResolver,
     required this.onOpenSource,
   });
@@ -1442,6 +1519,7 @@ class _PortraitEventTile extends StatelessWidget {
   final bool marked;
   final List<String> words;
   final AppThemeTokens theme;
+  final SpeakerMatcher? matcher;
   final TerraTimelineSourceResolver? runtimeResolver;
   final ValueChanged<TimelineSource> onOpenSource;
 
@@ -1483,7 +1561,22 @@ class _PortraitEventTile extends StatelessWidget {
                       ],
                     ),
                   ),
-                MarkedText(event.content, style: readingStyle(theme, size: 15)),
+                if (matcher != null && words.isEmpty)
+                  NameLinkedText(
+                    event.content,
+                    matcher: matcher,
+                    style: readingStyle(theme, size: 15),
+                    underline: theme.accentPrimary,
+                    onName: (name, anchor) => showPortraitPreview(
+                      context,
+                      speaker: name,
+                      origin: PortraitOrigin.materials,
+                      anchor: anchor,
+                    ),
+                    onHold: (_, __) {},
+                  )
+                else
+                  MarkedText(event.content, style: readingStyle(theme, size: 15)),
                 if (event.sources.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   for (final s in event.sources)

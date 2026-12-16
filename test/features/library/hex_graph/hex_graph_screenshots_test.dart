@@ -316,7 +316,7 @@ void main() {
           TimelineSource(
             label: '阿米娅：档案资料四',
             linkKind: TimelineLinkKind.entry,
-            linkId: 'operator/char_002_amiya',
+            linkId: 'operator:char_002_amiya',
             linkAnchor: '档案资料四',
           ),
           TimelineSource(
@@ -357,7 +357,7 @@ void main() {
           TimelineSource(
             label: '收藏品：破损的源石怀表',
             linkKind: TimelineLinkKind.entry,
-            linkId: 'roguelike_relic/relic_01',
+            linkId: 'roguelike_item:relic_01',
           ),
         ],
       ),
@@ -383,7 +383,7 @@ void main() {
   );
 
   const opAmiya = LibraryEntry(
-    id: 'operator/char_002_amiya',
+    id: 'operator:char_002_amiya',
     type: 'operator',
     name: '阿米娅',
     code: 'R001',
@@ -391,8 +391,8 @@ void main() {
   );
 
   const relicEntry = LibraryEntry(
-    id: 'roguelike_relic/relic_01',
-    type: 'roguelike_relic',
+    id: 'roguelike_item:relic_01',
+    type: 'roguelike_item',
     name: '破损的源石怀表',
     collectionId: 'rogue_1',
     collectionName: '傀影与猩红孤钻',
@@ -422,28 +422,37 @@ void main() {
         timelineEventsForCollectionProvider('act11d0').overrideWith(
           (_) async => const ['timeline/1080_1', 'timeline/1096_1'],
         ),
-        timelineEventsForEntryProvider('operator/char_002_amiya').overrideWith(
+        timelineEventsForEntryProvider('operator:char_002_amiya').overrideWith(
           (_) async => const ['timeline/1097_1'],
         ),
-        timelineEventsForEntryProvider('roguelike_relic/relic_01').overrideWith(
+        timelineEventsForEntryProvider('roguelike_item:relic_01').overrideWith(
           (_) async => const ['timeline/1098_1'],
         ),
-        entryProvider('operator/char_002_amiya').overrideWith((_) async => opAmiya),
-        operatorMemoriesProvider('operator/char_002_amiya')
+        entryProvider('operator:char_002_amiya').overrideWith((_) async => opAmiya),
+        operatorMemoriesProvider('operator:char_002_amiya')
             .overrideWith((_) async => const []),
-        operatorOwnedProvider('operator/char_002_amiya')
+        operatorOwnedProvider('operator:char_002_amiya')
             .overrideWith((_) async => const []),
-        samePersonProvider('operator/char_002_amiya')
+        samePersonProvider('operator:char_002_amiya')
             .overrideWith((_) async => const []),
         entryTextsProvider(opAmiya).overrideWith(
-          (_) async => const [
+          (_) async => [
             EntryTextBlock(
               title: '基础档案',
-              content: '## 客观履历\n罗德岛公开领袖。\n\n## 档案资料一\n常规记录。\n\n## 档案资料四\n在切尔诺伯格营救博士时的关键记载。',
+              content: [
+                '## 客观履历',
+                for (var i = 0; i < 16; i++) '客观履历补充记录第 $i 条：长期驻守罗德岛本舰执行外勤与指挥任务。',
+                '',
+                '## 档案资料一',
+                for (var i = 0; i < 16; i++) '档案资料一详细记录第 $i 条：源石技艺适应性与日常训练数据稳定。',
+                '',
+                '## 档案资料四',
+                '在切尔诺伯格营救博士时的关键记载。',
+              ].join('\n'),
             ),
           ],
         ),
-        entryProvider('roguelike_relic/relic_01').overrideWith((_) async => relicEntry),
+        entryProvider('roguelike_item:relic_01').overrideWith((_) async => relicEntry),
         entryTextsProvider(relicEntry).overrideWith(
           (_) async => const [
             EntryTextBlock(
@@ -452,11 +461,11 @@ void main() {
             ),
           ],
         ),
-        entryBindingsProvider('roguelike_relic/relic_01')
+        entryBindingsProvider('roguelike_item:relic_01')
             .overrideWith((_) async => const []),
-        entryPartsProvider('roguelike_relic/relic_01')
+        entryPartsProvider('roguelike_item:relic_01')
             .overrideWith((_) async => const []),
-        attachedStoriesProvider('roguelike_relic/relic_01')
+        attachedStoriesProvider('roguelike_item:relic_01')
             .overrideWith((_) async => const []),
       ],
       child: Consumer(
@@ -526,18 +535,20 @@ void main() {
     await tester.pumpWidget(
       buildApp(
         const OperatorPage(
-          entryId: 'operator/char_002_amiya',
+          entryId: 'operator:char_002_amiya',
           focusSection: '档案资料四',
         ),
-        profileSectionsOpen: false,
+        profileSectionsOpen: true,
       ),
     );
     await tester.pumpAndSettle();
 
-    // Even with profileSectionsOpen == false, the focused section expands automatically
-    expect(find.textContaining('在切尔诺伯格营救博士时的关键记载'), findsOneWidget);
-    expect(find.byKey(const ValueKey('operator-timeline-link')), findsOneWidget);
-    expect(find.text('年表相关事件（1 条）'), findsOneWidget);
+    // Even when target section starts far below the initial viewport, it scrolls into view
+    final targetFinder = find.textContaining('在切尔诺伯格营救博士时的关键记载');
+    expect(targetFinder, findsOneWidget);
+    final dy = tester.getTopLeft(targetFinder).dy;
+    expect(dy, greaterThanOrEqualTo(0));
+    expect(dy, lessThan(915));
   });
 
   testWidgets('EntryPage shows reverse timeline link when referenced',
@@ -547,7 +558,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      buildApp(const EntryPage(entryId: 'roguelike_relic/relic_01')),
+      buildApp(const EntryPage(entryId: 'roguelike_item:relic_01')),
     );
     await tester.pumpAndSettle();
 

@@ -353,7 +353,7 @@ HexMicroGraphData buildStorylineMicroLayout(
   Map<String, String> artKeys = const {},
 }) {
   const radius = 20.0;
-  const origin = Offset(90, 226);
+  const origin = Offset(90, 272);
 
   if (!group.isContinuous) {
     final primaries = [
@@ -434,7 +434,7 @@ HexMicroGraphData buildStorylineMicroLayout(
   final edges = <MicroEdgeSpec>[];
   final placedRects = <Rect>[];
   var maxRight = 915.0;
-  var maxBottom = 420.0;
+  var maxBottom = 460.0;
 
   Offset findFreePortalPos(int prefCol, int prefRow, int stepDirY) {
     for (var tryStep = 0; tryStep < 8; tryStep++) {

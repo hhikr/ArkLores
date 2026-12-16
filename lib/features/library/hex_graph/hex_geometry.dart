@@ -128,6 +128,16 @@ class HexVertexGraph {
     return best;
   }
 
+  /// Picks the hex vertex closest to [center] biased toward [target], avoiding
+  /// arbitrary tie-breaks among the 6 equidistant vertices of a hex center.
+  String nearestVertexTowards(Offset center, Offset target) {
+    final delta = target - center;
+    final dist = delta.distance;
+    if (dist < 1e-3) return nearestVertex(center);
+    final probe = center + (delta / dist) * (radius * 0.72);
+    return nearestVertex(probe);
+  }
+
   Set<String> interiorVerticesOf(List<HexCoord> cells) {
     final cellSet = cells.toSet();
     final allVerts = <String>{};

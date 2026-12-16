@@ -35,10 +35,10 @@ TerraMaterialMatch? matchTerraMaterial(
   ];
   if (docs.isEmpty) return null;
 
-  var raw = sourceLabel.trim();
-  if (raw.startsWith('大地巡旅：') || raw.startsWith('大地巡旅:')) {
-    raw = raw.substring(5).trim();
-  }
+  var raw = sourceLabel
+      .trim()
+      .replaceFirst(RegExp(r'^(?:《[^》]*大地巡旅》|大地巡旅)\s*[：:]?\s*'), '')
+      .trim();
   if (raw.contains('、')) {
     raw = raw.split('、').first.trim();
   }

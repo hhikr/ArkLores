@@ -65,16 +65,17 @@ class _InlineWikiPageState extends ConsumerState<InlineWikiPage> {
       child: PageScaffold(
         title: widget.title,
         actions: [
-          SquareIconButton(
-            icon: Icons.open_in_new_sharp,
-            tooltip: '在 Wiki 标签页打开',
-            onPressed: () {
-              ref.read(wikiOpenRequestProvider.notifier).state =
-                  WikiOpenRequest('prts', widget.url);
-              ref.read(mainTabRequestProvider.notifier).state = 0;
-              Navigator.of(context).popUntil((route) => route.isFirst);
-            },
-          ),
+          if (widget.url.host.contains('prts.wiki'))
+            SquareIconButton(
+              icon: Icons.open_in_new_sharp,
+              tooltip: '在 Wiki 标签页打开',
+              onPressed: () {
+                ref.read(wikiOpenRequestProvider.notifier).state =
+                    WikiOpenRequest('prts', widget.url);
+                ref.read(mainTabRequestProvider.notifier).state = 0;
+                Navigator.of(context).popUntil((route) => route.isFirst);
+              },
+            ),
         ],
         body: Column(
           children: [

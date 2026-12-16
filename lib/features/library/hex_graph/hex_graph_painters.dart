@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -648,13 +649,17 @@ class MicroStrictHexEdgePainter extends CustomPainter {
       );
     }
 
+    final minCardTop = nodes.isEmpty
+        ? 140.0
+        : nodes.map((n) => n.cardBounds.top).reduce(math.min);
+    final bracketY = math.max(58.0, minCardTop - 16.0);
     for (final p in phaseHeaders) {
       final linePaint = Paint()
         ..color = p.accent.withValues(alpha: 0.68)
         ..strokeWidth = 1.3;
-      canvas.drawLine(Offset(p.left, 94), Offset(p.right, 94), linePaint);
-      canvas.drawLine(Offset(p.left, 94), Offset(p.left, 101), linePaint);
-      canvas.drawLine(Offset(p.right, 94), Offset(p.right, 101), linePaint);
+      canvas.drawLine(Offset(p.left, bracketY), Offset(p.right, bracketY), linePaint);
+      canvas.drawLine(Offset(p.left, bracketY), Offset(p.left, bracketY + 7), linePaint);
+      canvas.drawLine(Offset(p.right, bracketY), Offset(p.right, bracketY + 7), linePaint);
 
       final tp = TextPainter(
         text: TextSpan(
@@ -668,7 +673,7 @@ class MicroStrictHexEdgePainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      final pill = Rect.fromLTWH(p.left, 74, tp.width + 14, 19);
+      final pill = Rect.fromLTWH(p.left, bracketY - 20, tp.width + 14, 19);
       canvas.drawRect(pill, Paint()..color = const Color(0xFF141518));
       canvas.drawRect(
         Rect.fromLTWH(pill.left, pill.top, 3, pill.height),
@@ -693,10 +698,13 @@ class MicroStrictHexEdgePainter extends CustomPainter {
             ? fullPts.sublist(2, fullPts.length - 2)
             : fullPts;
       } else {
-        final startKey = graph.nearestVertex(a);
-        final goalKey = graph.nearestVertex(b);
+        final signY = b.dy >= a.dy ? 1.0 : -1.0;
+        final startAnchor = Offset(a.dx, a.dy + signY * 24.0);
+        final endAnchor = Offset(b.dx, b.dy - signY * 24.0);
+        final startKey = graph.nearestVertexTowards(a, b);
+        final goalKey = graph.nearestVertexTowards(b, a);
         pts = graph.findHexEdgePath(startKey, goalKey);
-        fullPts = [a, ...pts, b];
+        fullPts = [startAnchor, ...pts, endAnchor];
       }
       final path = polylinePath(fullPts);
 

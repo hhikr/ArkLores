@@ -126,6 +126,22 @@ void main() {
     expect(builtCount, lessThan(30));
   });
 
+  test('clampTranslation with extraRightPad allows rightmost node clear of 368px drawer',
+      () {
+    const viewport = Size(915, 412);
+    const world = Size(1200, 412);
+    // Desired translation placing rightmost point x=1120 at screen x=300 (clear of 368px drawer)
+    const desired = Offset(300 - 1120, 0);
+    final clamped = HexGraphCameraController.clampTranslation(
+      desired,
+      1.0,
+      world,
+      viewport,
+      extraRightPad: 368,
+    );
+    expect(clamped.dx + 1120, lessThanOrEqualTo(viewport.width - 368));
+  });
+
   testWidgets('reduced motion completes camera, HUD, and drawer transitions immediately',
       (tester) async {
     tester.view.physicalSize = const Size(915, 412);
