@@ -30,6 +30,11 @@ import 'shared/widgets/industrial_ui.dart';
 import 'shared/widgets/launch_curtain.dart';
 import 'shared/widgets/smooth_page_route.dart';
 
+/// Shared route observer so immersive landscape graph pages restore unlocked
+/// orientation when pushing subpages and re-apply landscape on return.
+final RouteObserver<ModalRoute<void>> appRouteObserver =
+    RouteObserver<ModalRoute<void>>();
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -151,6 +156,7 @@ class ArkLoresApp extends ConsumerWidget {
     return MaterialApp(
       title: 'ArkLores',
       debugShowCheckedModeBanner: false,
+      navigatorObservers: [appRouteObserver],
       themeMode: theme.isDark ? ThemeMode.dark : ThemeMode.light,
       // Theme changes switch at once: the app's tokens change in one frame,
       // so Material's 200 ms colour fade would only lag behind them.
