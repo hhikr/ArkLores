@@ -424,11 +424,13 @@ class _StoryMovementsPageState extends ConsumerState<StoryMovementsPage>
         ? micro.nodes.first
         : micro.nodes
                 .where((n) => !n.isBranchPortal && n.title.isNotEmpty)
-                .where((n) => group.nodes.any(
-                      (sn) =>
-                          sn.locationId == n.id &&
-                          sn.collection.id == collectionId,
-                    ))
+                .where(
+                  (n) => group.nodes.any(
+                    (sn) =>
+                        sn.locationId == n.id &&
+                        sn.collection.id == collectionId,
+                  ),
+                )
                 .firstOrNull ??
             micro.nodes.first;
     final viewport = MediaQuery.sizeOf(context);
@@ -1000,24 +1002,28 @@ class _StorylineCollectionInspector extends ConsumerWidget {
                   children: [
                     Row(
                       children: [
-                        Container(
-                          color: theme.trace,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 1,
-                          ),
-                          child: Text(
-                            shelfLabel(
-                              context,
-                              collection.kind == 'branchline'
-                                  ? 'sidestory'
-                                  : collection.kind,
+                        Flexible(
+                          child: Container(
+                            color: theme.trace,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 1,
                             ),
-                            style: sairaStyle(
-                              size: 12,
-                              weight: 700,
-                              color: theme.onAccent,
-                              height: 1.1,
+                            child: Text(
+                              shelfLabel(
+                                context,
+                                collection.kind == 'branchline'
+                                    ? 'sidestory'
+                                    : collection.kind,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: sairaStyle(
+                                size: 12,
+                                weight: 700,
+                                color: theme.onAccent,
+                                height: 1.1,
+                              ),
                             ),
                           ),
                         ),
@@ -1130,15 +1136,19 @@ class _StorylineCollectionInspector extends ConsumerWidget {
           ),
           child: Row(
             children: [
-              Text(
-                group.isFallback ? context.t.storylineOther : group.name,
-                style: sairaStyle(
-                  size: 12,
-                  weight: 700,
-                  color: theme.textSecondary,
+              Expanded(
+                child: Text(
+                  group.isFallback ? context.t.storylineOther : group.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sairaStyle(
+                    size: 12,
+                    weight: 700,
+                    color: theme.textSecondary,
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 4),
               Tooltip(
                 message: '上一集',
                 child: PressBuilder(

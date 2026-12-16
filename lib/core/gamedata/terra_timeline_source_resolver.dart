@@ -13,15 +13,17 @@ import 'terra_timeline.dart';
 /// extended `link_*` columns.
 class TerraTimelineSourceResolver {
   TerraTimelineSourceResolver._({
-    required this.stories,
-    required this.collections,
-    required this.entries,
+    required List<_StoryRow> stories,
+    required List<_CollectionRow> collections,
+    required List<_EntryRow> entries,
     required this.belongsTo,
-  });
+  })  : _stories = stories,
+        _collections = collections,
+        _entries = entries;
 
-  final List<_StoryRow> stories;
-  final List<_CollectionRow> collections;
-  final List<_EntryRow> entries;
+  final List<_StoryRow> _stories;
+  final List<_CollectionRow> _collections;
+  final List<_EntryRow> _entries;
 
   /// `src entry_id -> dst entry_id` (e.g. `module:* -> operator:*`).
   final Map<String, Set<String>> belongsTo;
@@ -216,7 +218,7 @@ class TerraTimelineSourceResolver {
           final code = space < 0 ? head : head.substring(0, space);
           final name = space < 0 ? null : head.substring(space + 1).trim();
           final hits = [
-            for (final r in stories)
+            for (final r in _stories)
               if (r.code == code &&
                   r.tag == tag &&
                   (name == null ||
@@ -245,7 +247,7 @@ class TerraTimelineSourceResolver {
         if (storyTitle.isNotEmpty) {
           final normTitle = _norm(storyTitle);
           final hits = [
-            for (final r in stories)
+            for (final r in _stories)
               if ((r.collectionType == 'MEMORY' ||
                       r.tag == '干员密录' ||
                       _collectionKindOf(r.collectionId) == 'memory') &&
@@ -280,7 +282,7 @@ class TerraTimelineSourceResolver {
     if (candidateOp == null || candidateOp.isEmpty) return null;
 
     final opEntries = [
-      for (final e in entries)
+      for (final e in _entries)
         if (e.type == 'operator' && _norm(e.name) == _norm(candidateOp)) e,
     ];
     if (opEntries.length != 1) return null;
@@ -301,7 +303,7 @@ class TerraTimelineSourceResolver {
       if (anchor != null && anchor.isNotEmpty) modNames.add(_norm(anchor));
       if (modNames.isNotEmpty) {
         final modHits = [
-          for (final e in entries)
+          for (final e in _entries)
             if (e.type == 'module' &&
                 modNames.contains(_norm(e.name)) &&
                 (belongsTo[e.id]?.contains(op.id) ?? false))
@@ -320,7 +322,7 @@ class TerraTimelineSourceResolver {
     // 2. Paradox simulation (`悖论模拟`)
     if (label.contains('悖论模拟') || (anchor?.contains('悖论模拟') ?? false)) {
       final stageHits = [
-        for (final e in entries)
+        for (final e in _entries)
           if (e.type == 'operator_stage' &&
               (belongsTo[e.id]?.contains(op.id) ?? false))
             e.id,
@@ -378,7 +380,7 @@ class TerraTimelineSourceResolver {
       final normCand = _norm(cand);
       if (normCand.isEmpty) continue;
       final hits = [
-        for (final e in entries)
+        for (final e in _entries)
           if (e.collectionId == topic.id &&
               types.contains(e.type) &&
               _norm(e.name) == normCand)
@@ -399,7 +401,7 @@ class TerraTimelineSourceResolver {
     if (target != null && target.startsWith('情报处理室#')) {
       final colName = target.substring('情报处理室#'.length).trim();
       final hits = [
-        for (final c in collections)
+        for (final c in _collections)
           if (_norm(c.name) == _norm(colName)) c.id,
       ];
       if (hits.length == 1) {
@@ -434,7 +436,7 @@ class TerraTimelineSourceResolver {
         final normCand = _norm(cand);
         if (normCand.isEmpty) continue;
         final hits = [
-          for (final e in entries)
+          for (final e in _entries)
             if (e.collectionId == col.id &&
                 entryTypes.contains(e.type) &&
                 _norm(e.name) == normCand)
@@ -450,7 +452,7 @@ class TerraTimelineSourceResolver {
     } else if (target != null && target.startsWith('时装回廊/')) {
       final brand = target.substring('时装回廊/'.length).split('#').first.trim();
       final hits = [
-        for (final e in entries)
+        for (final e in _entries)
           if ((e.type == 'skin_brand' || e.type == 'skin') &&
               _norm(e.name) == _norm(brand))
             e.id,
@@ -467,7 +469,7 @@ class TerraTimelineSourceResolver {
 
   String? _collectionKindOf(String? id) {
     if (id == null) return null;
-    for (final c in collections) {
+    for (final c in _collections) {
       if (c.id == id) return c.kind;
     }
     return null;
@@ -489,7 +491,7 @@ class TerraTimelineSourceResolver {
       final normProbe = _norm(probe);
       if (normProbe.isEmpty) continue;
       final exact = [
-        for (final c in collections)
+        for (final c in _collections)
           if (allowedKinds.contains(c.kind) && _norm(c.name) == normProbe) c,
       ];
       if (exact.length == 1) return exact.single;
@@ -498,7 +500,7 @@ class TerraTimelineSourceResolver {
       if (bracket != null) {
         final inner = _norm(bracket.group(1)!);
         final byInner = [
-          for (final c in collections)
+          for (final c in _collections)
             if (allowedKinds.contains(c.kind) && _norm(c.name) == inner) c,
         ];
         if (byInner.length == 1) return byInner.single;

@@ -14,6 +14,7 @@ import '../../shared/widgets/industrial_ui.dart';
 import '../../shared/widgets/page_frame.dart';
 import 'library_pages.dart';
 import 'library_widgets.dart';
+import 'terra_timeline_page.dart';
 
 // ─── One operator ─────────────────────────────────────────────────
 
@@ -54,6 +55,10 @@ class OperatorPage extends ConsumerWidget {
             .watch(collectionWordCountsProvider(gameOfId(entryId)))
             .valueOrNull ??
         const <String, int>{};
+    final timelineIds = gameOfId(entryId) == Game.arknights
+        ? (ref.watch(timelineEventsForEntryProvider(e.id)).valueOrNull ??
+            const <String>[])
+        : const <String>[];
 
     // The collections below it by kind (in kind order: missions, Baker,
     // Dijiang), each kind in game order.
@@ -112,6 +117,27 @@ class OperatorPage extends ConsumerWidget {
                         padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
                         child: _headerCard(context, theme, e, records, byType),
                       ),
+                      if (timelineIds.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10, bottom: 4),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: AppButton(
+                              '年表相关事件（${timelineIds.length} 条）',
+                              key: const ValueKey('operator-timeline-link'),
+                              kind: ButtonKind.quiet,
+                              small: true,
+                              icon: Icons.timeline_sharp,
+                              onPressed: () => pushLibraryPage(
+                                context,
+                                (_) => TerraTimelinePage(
+                                  scopedEventIds: timelineIds,
+                                  scopeLabel: entryName(e),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       // The profile (archive) leads: it is what the page is about. Each
                       // of its parts folds (open or not as Settings say); it is built
                       // only as far as it is on screen.
@@ -128,6 +154,7 @@ class OperatorPage extends ConsumerWidget {
                       b,
                       ref.watch(nicknameProvider),
                       padding: EdgeInsets.zero,
+                      focusSection: focusSection,
                     ),
                   SliverList.list(
                     children: [

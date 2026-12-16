@@ -20,6 +20,8 @@ import '../../shared/widgets/page_frame.dart';
 import 'collection_art_page.dart';
 import 'library_pages.dart';
 import 'library_widgets.dart';
+import 'story_archives_page.dart';
+import 'terra_timeline_page.dart';
 
 // ─── One collection ───────────────────────────────────────────────
 
@@ -147,6 +149,22 @@ class CollectionPage extends ConsumerWidget {
     final totalWords = ref
         .watch(collectionWordCountsProvider(gameOfId(collectionId)))
         .valueOrNull?[collectionId];
+    final isArknights = gameOfId(collectionId) == Game.arknights;
+    final storylines = isArknights
+        ? (ref.watch(allStorylinesProvider).valueOrNull ??
+            const <StorylineGroup>[])
+        : const <StorylineGroup>[];
+    final primaryStoryline = storylines
+        .where(
+          (g) => g.nodes.any(
+            (n) => n.isPrimary && n.collection.id == collectionId,
+          ),
+        )
+        .firstOrNull;
+    final timelineIds = isArknights
+        ? (ref.watch(timelineEventsForCollectionProvider(collectionId)).valueOrNull ??
+            const <String>[])
+        : const <String>[];
     final read = storyList
         .where(
           (s) =>
@@ -182,6 +200,46 @@ class CollectionPage extends ConsumerWidget {
                       padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
                       child: _headerCard(context, theme, c, read, totalWords),
                     ),
+                    if (primaryStoryline != null || timelineIds.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10, bottom: 4),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            if (primaryStoryline != null)
+                              AppButton(
+                                '在曲谱中查看',
+                                key: const ValueKey('collection-storyline-link'),
+                                kind: ButtonKind.quiet,
+                                small: true,
+                                icon: Icons.hub_sharp,
+                                onPressed: () => pushLibraryPage(
+                                  context,
+                                  (_) => StoryMovementsPage(
+                                    initialStorylineId: primaryStoryline.id,
+                                    focusCollectionId: collectionId,
+                                  ),
+                                ),
+                              ),
+                            if (timelineIds.isNotEmpty)
+                              AppButton(
+                                '年表事件（${timelineIds.length} 条）',
+                                key: const ValueKey('collection-timeline-link'),
+                                kind: ButtonKind.quiet,
+                                small: true,
+                                icon: Icons.timeline_sharp,
+                                onPressed: () => pushLibraryPage(
+                                  context,
+                                  (_) => TerraTimelinePage(
+                                    scopedEventIds: timelineIds,
+                                    scopeLabel: c.name,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     if (intro != null)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(0, 12, 0, 6),

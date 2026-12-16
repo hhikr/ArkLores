@@ -421,13 +421,21 @@ class ProfileText extends ConsumerWidget {
 /// a part draw its panel between them. Put it in a [CustomScrollView] (in a
 /// [SelectionArea] for the text to be selectable).
 class ProfileSliver extends ConsumerStatefulWidget {
-  const ProfileSliver(this.text, {super.key, this.padding = EdgeInsets.zero});
+  const ProfileSliver(
+    this.text, {
+    super.key,
+    this.padding = EdgeInsets.zero,
+    this.focusSection,
+  });
 
   /// The document, cleaned ([cleanRichText], placeholders filled).
   final String text;
 
   /// Room left and right of the rows.
   final EdgeInsets padding;
+
+  /// Optional section heading to auto-expand and scroll into view once.
+  final String? focusSection;
 
   @override
   ConsumerState<ProfileSliver> createState() => _ProfileSliverState();
@@ -445,6 +453,46 @@ class _ProfileSliverState extends ConsumerState<ProfileSliver> {
   /// The parts whose state is not the setting's (tapped).
   final Set<int> _toggled = {};
   late List<_ProfilePart> _parts = _parse(widget.text);
+  final GlobalKey _focusKey = GlobalKey();
+  bool _scrolledToFocus = false;
+
+  int? _focusedIndex() {
+    final target = widget.focusSection?.trim();
+    if (target == null || target.isEmpty) return null;
+    for (var i = 0; i < _parts.length; i++) {
+      final t = _parts[i].title?.trim();
+      if (t == null || t.isEmpty) continue;
+      if (t == target || t.contains(target) || target.contains(t)) return i;
+    }
+    return null;
+  }
+
+  bool _isOpen(int i, bool openByDefault, int? focused) {
+    final baseOpen = focused == i ? true : openByDefault;
+    return baseOpen != _toggled.contains(i);
+  }
+
+  void _scheduleFocusScroll() {
+    if (_scrolledToFocus || _focusedIndex() == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _scrolledToFocus) return;
+      final ctx = _focusKey.currentContext;
+      if (ctx == null) return;
+      _scrolledToFocus = true;
+      Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.15,
+        duration: Motion.of(context, Motion.row),
+        curve: Motion.ease,
+      );
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleFocusScroll();
+  }
 
   static List<_ProfilePart> _parse(String text) => [
         for (final s in profileSections(text))
@@ -465,6 +513,11 @@ class _ProfileSliverState extends ConsumerState<ProfileSliver> {
     if (old.text != widget.text) {
       _parts = _parse(widget.text);
       _toggled.clear();
+      _scrolledToFocus = false;
+      _scheduleFocusScroll();
+    } else if (old.focusSection != widget.focusSection) {
+      _scrolledToFocus = false;
+      _scheduleFocusScroll();
     }
   }
 
@@ -472,10 +525,11 @@ class _ProfileSliverState extends ConsumerState<ProfileSliver> {
   Widget build(BuildContext context) {
     final theme = ref.watch(themeProvider);
     final openByDefault = ref.watch(profileSectionsOpenProvider);
+    final focused = _focusedIndex();
     // The rows in order: (part, row in the part or -1 for the head).
     final rows = <(int, int)>[];
     for (final (i, p) in _parts.indexed) {
-      final open = p.title == null || openByDefault != _toggled.contains(i);
+      final open = p.title == null || _isOpen(i, openByDefault, focused);
       if (p.title != null) rows.add((i, -1));
       if (open) {
         final n = p.voices.isNotEmpty ? p.voices.length : p.paragraphs.length;
@@ -491,7 +545,7 @@ class _ProfileSliverState extends ConsumerState<ProfileSliver> {
           (context, k) {
             final (i, r) = rows[k];
             final last = k == rows.length - 1 || rows[k + 1].$1 != i;
-            return _row(theme, openByDefault, i, r, last);
+            return _row(theme, openByDefault, focused, i, r, last);
           },
           childCount: rows.length,
           // Each row is a paragraph: cheap to rebuild, nothing to keep.
@@ -505,13 +559,14 @@ class _ProfileSliverState extends ConsumerState<ProfileSliver> {
   Widget _row(
     AppThemeTokens theme,
     bool openByDefault,
+    int? focused,
     int i,
     int r,
     bool last,
   ) {
     final p = _parts[i];
     final first = i == 0 && r <= 0;
-    final open = openByDefault != _toggled.contains(i);
+    final open = _isOpen(i, openByDefault, focused);
     if (p.title == null) {
       final para = p.paragraphs[r];
       return ReadingParagraphView(para, theme: theme);
@@ -540,6 +595,7 @@ class _ProfileSliverState extends ConsumerState<ProfileSliver> {
       );
     }
     return Padding(
+      key: r < 0 && focused == i ? _focusKey : null,
       padding: EdgeInsets.only(top: r < 0 && !first ? 10 : 0),
       child: DecoratedBox(
         decoration: BoxDecoration(

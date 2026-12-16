@@ -652,9 +652,9 @@ class MicroStrictHexEdgePainter extends CustomPainter {
       final linePaint = Paint()
         ..color = p.accent.withValues(alpha: 0.68)
         ..strokeWidth = 1.3;
-      canvas.drawLine(Offset(p.left, 62), Offset(p.right, 62), linePaint);
-      canvas.drawLine(Offset(p.left, 62), Offset(p.left, 69), linePaint);
-      canvas.drawLine(Offset(p.right, 62), Offset(p.right, 69), linePaint);
+      canvas.drawLine(Offset(p.left, 94), Offset(p.right, 94), linePaint);
+      canvas.drawLine(Offset(p.left, 94), Offset(p.left, 101), linePaint);
+      canvas.drawLine(Offset(p.right, 94), Offset(p.right, 101), linePaint);
 
       final tp = TextPainter(
         text: TextSpan(
@@ -668,7 +668,7 @@ class MicroStrictHexEdgePainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      final pill = Rect.fromLTWH(p.left, 42, tp.width + 14, 19);
+      final pill = Rect.fromLTWH(p.left, 74, tp.width + 14, 19);
       canvas.drawRect(pill, Paint()..color = const Color(0xFF141518));
       canvas.drawRect(
         Rect.fromLTWH(pill.left, pill.top, 3, pill.height),

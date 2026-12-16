@@ -892,13 +892,11 @@ class _TimelineMicroCard extends ConsumerWidget {
         .map((s) => s.storyId)
         .whereType<String>()
         .firstOrNull;
-    final firstSpeaker = matcher == null
-        ? null
-        : matcher!
-            .runs(event.content)
-            .where((r) => r.isName)
-            .map((r) => r.text)
-            .firstOrNull;
+    final firstSpeaker = matcher
+        ?.runs(event.content)
+        .where((r) => r.isName)
+        .map((r) => r.text)
+        .firstOrNull;
     final thumb = ref
         .watch(
           timelineEventThumbProvider((storyId: storyId, speaker: firstSpeaker)),
@@ -947,13 +945,11 @@ class _TimelineEventInspector extends ConsumerWidget {
         .map((s) => s.storyId)
         .whereType<String>()
         .firstOrNull;
-    final firstSpeaker = matcher == null
-        ? null
-        : matcher!
-            .runs(event.content)
-            .where((r) => r.isName)
-            .map((r) => r.text)
-            .firstOrNull;
+    final firstSpeaker = matcher
+        ?.runs(event.content)
+        .where((r) => r.isName)
+        .map((r) => r.text)
+        .firstOrNull;
     final thumb = ref
         .watch(
           timelineEventThumbProvider((storyId: storyId, speaker: firstSpeaker)),

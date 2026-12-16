@@ -20,6 +20,7 @@ import '../../shared/widgets/theme_aware_card.dart';
 import '../ai/story_labels_provider.dart' show storyFullLinesProvider;
 import 'library_pages.dart';
 import 'library_widgets.dart';
+import 'terra_timeline_page.dart';
 
 /// One non-story entry: its text and what it is bound to.
 class EntryPage extends ConsumerWidget {
@@ -51,6 +52,10 @@ class EntryPage extends ConsumerWidget {
     final progress = ref.watch(readingProgressProvider).valueOrNull ?? const {};
     final attached = ref.watch(attachedStoriesProvider(e.id)).valueOrNull ??
         const <LibraryEntry>[];
+    final timelineIds = ref
+            .watch(timelineEventsForEntryProvider(e.id))
+            .valueOrNull ??
+        const <String>[];
     final all = bindings.valueOrNull ?? const <EntryBinding>[];
     // A month squad's protagonist comes before its stories; the story that
     // has the entry's own name (an ending's) comes right after its sentence,
@@ -122,6 +127,27 @@ class EntryPage extends ConsumerWidget {
                   SliverList.list(
                     children: [
                       _header(context, theme, e),
+                      if (timelineIds.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: AppButton(
+                              '年表相关事件（${timelineIds.length} 条）',
+                              key: const ValueKey('entry-timeline-link'),
+                              kind: ButtonKind.quiet,
+                              small: true,
+                              icon: Icons.timeline_sharp,
+                              onPressed: () => pushLibraryPage(
+                                context,
+                                (_) => TerraTimelinePage(
+                                  scopedEventIds: timelineIds,
+                                  scopeLabel: entryName(e),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       const SizedBox(height: 16),
                       if (blocks.isEmpty && !texts.isLoading)
                         Padding(
@@ -298,6 +324,7 @@ class EntryPage extends ConsumerWidget {
     EntryTextBlock b,
     String nickname, {
     EdgeInsets padding = EdgeInsets.zero,
+    String? focusSection,
   }) {
     final text = cleanRichText(withPlaceholders(b.content, nickname)).trim();
     if (_isProfile(e, text)) {
@@ -305,6 +332,7 @@ class EntryPage extends ConsumerWidget {
         text,
         key: ValueKey('profile-${e.id}-${b.title}'),
         padding: padding.copyWith(bottom: 14),
+        focusSection: focusSection,
       );
     }
     // Plain text and voice lines: the panel of [textBlock] around a lazy

@@ -6,7 +6,6 @@ import 'package:arklores/features/library/terra_timeline_page.dart';
 import 'package:arklores/main.dart' show appRouteObserver;
 import 'package:arklores/shared/l10n/generated/app_localizations.dart';
 import 'package:arklores/shared/providers/theme_provider.dart';
-import 'package:arklores/shared/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

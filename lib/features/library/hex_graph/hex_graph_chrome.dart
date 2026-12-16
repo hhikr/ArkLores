@@ -341,7 +341,9 @@ class RightInspectorDrawerShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final screenW = MediaQuery.sizeOf(context).width;
     final rightInset = MediaQuery.paddingOf(context).right;
-    final drawerWidth = math.min(368.0, screenW * 0.42) + rightInset;
+    final minW = math.min(310.0, screenW * 0.85);
+    final drawerWidth =
+        (screenW * 0.42).clamp(minW, 368.0).toDouble() + rightInset;
     final dur = Motion.of(context, open ? Motion.wipe : Motion.shutterOut);
 
     return Align(

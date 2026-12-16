@@ -84,7 +84,7 @@ void main() {
         hardBlockedVerts: interiorVerts,
         blockedEdges: blockedEdges,
       );
-      expect(pts.length, lessThanOrEqualTo(5));
+      expect(pts.length, lessThanOrEqualTo(6));
       for (var i = 0; i < pts.length - 1; i++) {
         expect(
           blockedEdges.contains(

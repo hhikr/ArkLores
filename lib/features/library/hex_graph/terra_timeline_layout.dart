@@ -66,10 +66,14 @@ HexMacroGraphData buildTimelineMacroLayout(
   for (var i = 0; i < groupOrder.length; i++) {
     final id = groupOrder[i];
     final count = groupCounts[id] ?? 0;
-    final isUp = nextStartCol.isEven;
+    final isUp = i.isOdd;
     final cells = _eraClusterCells(nextStartCol, count, isUp: isUp);
     final rightFaceCol = cells.map((h) => h.q).reduce(math.max);
     final center = hexClusterCenter(cells, radius, origin);
+    final cellYs = [for (final h in cells) hexCenter(h, radius, origin).dy];
+    final minCellY = cellYs.reduce(math.min);
+    final maxCellY = cellYs.reduce(math.max);
+    final hexHalfH = radius * math.sqrt(3) / 2;
     final (stroke, fill) = _eraPalette[i % _eraPalette.length];
 
     final isFocused = id == focusedGroupId;
@@ -84,7 +88,9 @@ HexMacroGraphData buildTimelineMacroLayout(
 
     final labelPos = Offset(
       math.max(12.0, center.dx - (count >= 100 ? 60 : 50)),
-      isUp ? center.dy - radius * 3.4 - 24 : center.dy + radius * 1.45,
+      isUp
+          ? math.max(54.0, minCellY - hexHalfH - 44)
+          : maxCellY + hexHalfH - 12,
     );
 
     clusters.add(
@@ -182,40 +188,44 @@ HexMacroGraphData buildTimelineMacroLayout(
 }
 
 List<HexCoord> _eraClusterCells(int startCol, int count, {required bool isUp}) {
+  final baseRow = isUp ? 0 : 1;
   if (count < 50) {
-    return [HexCoord.offset(startCol, 0)];
+    return [
+      HexCoord.offset(startCol, baseRow),
+      HexCoord.offset(startCol + 1, baseRow),
+    ];
   }
   if (count < 110) {
     return isUp
         ? [
-            HexCoord.offset(startCol, 0),
-            HexCoord.offset(startCol + 1, -1),
-            HexCoord.offset(startCol + 1, 0),
-            HexCoord.offset(startCol + 2, 0),
+            HexCoord.offset(startCol, baseRow),
+            HexCoord.offset(startCol + 1, baseRow - 1),
+            HexCoord.offset(startCol + 1, baseRow),
+            HexCoord.offset(startCol + 2, baseRow),
           ]
         : [
-            HexCoord.offset(startCol, 0),
-            HexCoord.offset(startCol + 1, 0),
-            HexCoord.offset(startCol + 1, 1),
-            HexCoord.offset(startCol + 2, 0),
+            HexCoord.offset(startCol, baseRow),
+            HexCoord.offset(startCol + 1, baseRow),
+            HexCoord.offset(startCol + 1, baseRow + 1),
+            HexCoord.offset(startCol + 2, baseRow),
           ];
   }
   return isUp
       ? [
-          HexCoord.offset(startCol, 0),
-          HexCoord.offset(startCol + 1, -1),
-          HexCoord.offset(startCol + 1, 0),
-          HexCoord.offset(startCol + 2, -1),
-          HexCoord.offset(startCol + 2, 0),
-          HexCoord.offset(startCol + 2, 1),
+          HexCoord.offset(startCol, baseRow),
+          HexCoord.offset(startCol + 1, baseRow - 1),
+          HexCoord.offset(startCol + 1, baseRow),
+          HexCoord.offset(startCol + 2, baseRow - 1),
+          HexCoord.offset(startCol + 2, baseRow),
+          HexCoord.offset(startCol + 2, baseRow + 1),
         ]
       : [
-          HexCoord.offset(startCol, 0),
-          HexCoord.offset(startCol + 1, 0),
-          HexCoord.offset(startCol + 1, 1),
-          HexCoord.offset(startCol + 2, -1),
-          HexCoord.offset(startCol + 2, 0),
-          HexCoord.offset(startCol + 2, 1),
+          HexCoord.offset(startCol, baseRow),
+          HexCoord.offset(startCol + 1, baseRow),
+          HexCoord.offset(startCol + 1, baseRow + 1),
+          HexCoord.offset(startCol + 2, baseRow - 1),
+          HexCoord.offset(startCol + 2, baseRow),
+          HexCoord.offset(startCol + 2, baseRow + 1),
         ];
 }
 

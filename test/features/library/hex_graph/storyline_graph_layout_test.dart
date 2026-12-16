@@ -123,18 +123,22 @@ void main() {
       isFalse,
     );
     expect(
-      edges.any((e) =>
-          e.fromId == 'ark' &&
-          e.toId == 'main' &&
-          !e.bidirectional &&
-          e.weight == 2),
+      edges.any(
+        (e) =>
+            e.fromId == 'ark' &&
+            e.toId == 'main' &&
+            !e.bidirectional &&
+            e.weight == 2,
+      ),
       isTrue,
     );
     expect(
-      edges.any((e) =>
-          (e.fromId == 'main' && e.toId == 'blaze' ||
-              e.fromId == 'blaze' && e.toId == 'main') &&
-          e.bidirectional),
+      edges.any(
+        (e) =>
+            (e.fromId == 'main' && e.toId == 'blaze' ||
+                e.fromId == 'blaze' && e.toId == 'main') &&
+            e.bidirectional,
+      ),
       isTrue,
     );
     expect(
