@@ -579,17 +579,20 @@ class CrossEdgeNameplate extends StatelessWidget {
     );
     if (onTap == null) return content;
     return PressBuilder(
-      onTap: onTap!,
-      builder: (_, pressed) => Stack(
-        children: [
-          content,
-          if (pressed)
-            Positioned.fill(
-              child: ColoredBox(
-                color: const Color(0xFFFFFFFF).withValues(alpha: 0.10),
+      builder: (_, pressed) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: withHaptic(onTap),
+        child: Stack(
+          children: [
+            content,
+            if (pressed)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: const Color(0xFFFFFFFF).withValues(alpha: 0.10),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -779,17 +782,20 @@ class CompactSquareNodeTile extends StatelessWidget {
         : _buildPortraitTile(context);
     if (onTap == null) return child;
     return PressBuilder(
-      onTap: onTap!,
-      builder: (_, pressed) => Stack(
-        children: [
-          child,
-          if (pressed)
-            Positioned.fill(
-              child: ColoredBox(
-                color: const Color(0xFFFFFFFF).withValues(alpha: 0.10),
+      builder: (_, pressed) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: withHaptic(onTap),
+        child: Stack(
+          children: [
+            child,
+            if (pressed)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: const Color(0xFFFFFFFF).withValues(alpha: 0.10),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1084,17 +1090,20 @@ class BoundaryPortalPlate extends StatelessWidget {
     );
     if (onTap == null) return plate;
     return PressBuilder(
-      onTap: onTap!,
-      builder: (_, pressed) => Stack(
-        children: [
-          plate,
-          if (pressed)
-            Positioned.fill(
-              child: ColoredBox(
-                color: const Color(0xFFFFFFFF).withValues(alpha: 0.10),
+      builder: (_, pressed) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: withHaptic(onTap),
+        child: Stack(
+          children: [
+            plate,
+            if (pressed)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: const Color(0xFFFFFFFF).withValues(alpha: 0.10),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -46,6 +46,7 @@ Future<void> showPortraitSheet(
   Future<String?>? spriteFuture,
   bool fromLine = false,
   required PortraitOrigin origin,
+  VoidCallback? beforeNavigate,
 }) async {
   await showAppSheet<void>(
     context,
@@ -59,6 +60,7 @@ Future<void> showPortraitSheet(
               snapshot.connectionState != ConnectionState.done,
           fromLine: fromLine,
           origin: origin,
+          beforeNavigate: beforeNavigate,
         ),
       ),
     ),
@@ -77,6 +79,7 @@ class PortraitSheet extends ConsumerStatefulWidget {
     this.fromLine = false,
     required this.origin,
     this.spriteLoading = false,
+    this.beforeNavigate,
   });
 
   final String speaker;
@@ -84,6 +87,7 @@ class PortraitSheet extends ConsumerStatefulWidget {
   final bool fromLine;
   final PortraitOrigin origin;
   final bool spriteLoading;
+  final VoidCallback? beforeNavigate;
 
   @override
   ConsumerState<PortraitSheet> createState() => _PortraitSheetState();
@@ -156,8 +160,10 @@ class _PortraitSheetState extends ConsumerState<PortraitSheet> {
         : ref.watch(portraitSpritesProvider(parsed.group)).valueOrNull ??
             const <String>[];
     // Over the card, which stays: back from the page returns to it.
-    void open(WidgetBuilder builder) =>
-        pushPortraitPage(context, origin, builder);
+    void open(WidgetBuilder builder) {
+      widget.beforeNavigate?.call();
+      pushPortraitPage(context, origin, builder);
+    }
     void select(String item) => setState(() => selected = item);
 
     // The portrait of the line opened from comes first, so its outfits are
@@ -276,7 +282,11 @@ class _PortraitSheetState extends ConsumerState<PortraitSheet> {
                     color: theme.cardSurface,
                     child: SizedBox(
                       height: math.min(
-                        MediaQuery.sizeOf(context).height * 0.36,
+                        MediaQuery.sizeOf(context).height *
+                            (MediaQuery.orientationOf(context) ==
+                                    Orientation.landscape
+                                ? 0.28
+                                : 0.36),
                         340,
                       ),
                       child: PortraitFullscreenTap(

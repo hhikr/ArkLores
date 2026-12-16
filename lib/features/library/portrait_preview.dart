@@ -32,6 +32,7 @@ void showPortraitPreview(
   String? collectionId,
   Rect? anchor,
   BuildContext? anchorContext,
+  VoidCallback? beforeNavigate,
 }) =>
     showAnchoredCard(
       context,
@@ -55,6 +56,7 @@ void showPortraitPreview(
             spriteFuture: resolvedSprite == null ? spriteFuture : null,
             fromLine: fromLine || resolvedSprite != null,
             origin: origin,
+            beforeNavigate: beforeNavigate,
           );
         },
       ),
@@ -193,7 +195,13 @@ class _AnchoredOverlay extends ConsumerWidget {
     final size = MediaQuery.sizeOf(context);
     final bottom = size.height - MediaQuery.viewInsetsOf(context).bottom - 16;
     final width = math.min(this.width, size.width - 32);
-    final height = math.min(this.height, size.height * 0.5);
+    final landscape = size.width > size.height;
+    final height = math.min(
+      this.height,
+      landscape
+          ? math.max(160.0, size.height - MediaQuery.paddingOf(context).vertical - 24) * 0.78
+          : size.height * 0.5,
+    );
     final below = anchor.bottom + 6 + height <= bottom;
     final left = anchor.left.clamp(16.0, size.width - width - 16);
     // Where the name is along the card's width (-1 its left edge, 1 its
