@@ -642,8 +642,49 @@ class StorylineGroup {
 
 /// Official storyline groups for the SideStory shelf, ordered as in-game,
 /// with a trailing fallback bucket for unassigned SideStory collections.
-/// Returns an empty list when the database has no `storylines` tables.
-Future<List<StorylineGroup>> sideStoryStorylines(DatabaseExecutor db) async {
+/// The three narrative shelves bundled into Story Archives (mainline,
+/// SideStory/Intermezzi, and mini-stories).
+const List<String> storyArchiveShelfKinds = ['main', 'sidestory', 'ministory'];
+
+/// All collections in [storyArchiveShelfKinds] (including legacy `branchline`
+/// folded into `sidestory`), sorted newest-first by release time.
+Future<List<LibraryCollection>> archiveCollections(DatabaseExecutor db) async {
+  final rows = await db.rawQuery(
+    'SELECT $_collectionColumns '
+    'FROM collections c LEFT JOIN entries e ON e.collection_id = c.id '
+    "WHERE c.kind IN ('main', 'sidestory', 'branchline', 'ministory') "
+    'GROUP BY c.id',
+  );
+  final list = [
+    for (final r in rows) LibraryCollection.fromRow(r),
+  ].where((c) => c.stories + c.others > 0).toList();
+  list.sort((a, b) {
+    final ta = a.startTime, tb = b.startTime;
+    if (ta != null && tb != null && ta != tb) return tb.compareTo(ta);
+    if (ta != null && tb == null) return -1;
+    if (ta == null && tb != null) return 1;
+    final sa = a.sortKey ?? (1 << 30), sb = b.sortKey ?? (1 << 30);
+    if (sa != sb) return sa.compareTo(sb);
+    return a.id.compareTo(b.id);
+  });
+  return list;
+}
+
+/// Official storyline groups (曲谱 / 乐章) covering all archived story kinds
+/// (mainline, SideStory, and mini-stories). Returns an empty list when the
+/// database has no `storylines` tables.
+Future<List<StorylineGroup>> allStorylines(DatabaseExecutor db) =>
+    _queryStorylines(db, sideStoryOnly: false);
+
+/// Official storyline groups for the Arknights SideStory shelf (empty when
+/// the database has no `storylines` tables).
+Future<List<StorylineGroup>> sideStoryStorylines(DatabaseExecutor db) =>
+    _queryStorylines(db, sideStoryOnly: true);
+
+Future<List<StorylineGroup>> _queryStorylines(
+  DatabaseExecutor db, {
+  required bool sideStoryOnly,
+}) async {
   if (!await _hasTable(db, 'storylines') ||
       !await _hasTable(db, 'storyline_nodes')) {
     return const [];
@@ -661,26 +702,33 @@ Future<List<StorylineGroup>> sideStoryStorylines(DatabaseExecutor db) async {
     'ORDER BY storyline_id, sort_order, location_id',
   );
 
-  // Load all SideStory collections (including legacy branchline) plus any
-  // collection referenced by a storyline node (e.g. Mainline / MiniStory).
+  // Load all Story Archive collections (or SideStory-only) plus any external
+  // collection referenced by a storyline node.
+  final whereKinds = sideStoryOnly
+      ? "c.kind IN ('sidestory', 'branchline')"
+      : "c.kind IN ('main', 'sidestory', 'branchline', 'ministory')";
   final collectionRows = await db.rawQuery(
     'SELECT $_collectionColumns '
     'FROM collections c LEFT JOIN entries e ON e.collection_id = c.id '
-    "WHERE c.kind IN ('sidestory', 'branchline') "
+    'WHERE $whereKinds '
     'OR c.id IN (SELECT DISTINCT collection_id FROM storyline_nodes) '
     'GROUP BY c.id',
   );
   final byId = <String, LibraryCollection>{};
-  final sideStories = <LibraryCollection>[];
+  final fallbackPool = <LibraryCollection>[];
   for (final r in collectionRows) {
     final c = LibraryCollection.fromRow(r);
     if (c.stories + c.others <= 0) continue;
     byId[c.id] = c;
-    if (c.kind == 'sidestory' || c.kind == 'branchline') {
-      sideStories.add(c);
-    }
+    final inScope = sideStoryOnly
+        ? (c.kind == 'sidestory' || c.kind == 'branchline')
+        : (c.kind == 'main' ||
+            c.kind == 'sidestory' ||
+            c.kind == 'branchline' ||
+            c.kind == 'ministory');
+    if (inScope) fallbackPool.add(c);
   }
-  final sideStoryIds = {for (final c in sideStories) c.id};
+  final scopeIds = {for (final c in fallbackPool) c.id};
 
   final nodesByLine = <String, List<StorylineNode>>{};
   for (final r in nodeRows) {
@@ -704,10 +752,11 @@ Future<List<StorylineGroup>> sideStoryStorylines(DatabaseExecutor db) async {
   for (final r in lineRows) {
     final id = '${r['id']}';
     final nodes = nodesByLine[id] ?? const <StorylineNode>[];
-    final hasSideStoryPrimary = nodes.any(
-      (n) => n.isPrimary && sideStoryIds.contains(n.collection.id),
-    );
-    if (!hasSideStoryPrimary) continue;
+    if (nodes.isEmpty) continue;
+    if (sideStoryOnly &&
+        !nodes.any((n) => n.isPrimary && scopeIds.contains(n.collection.id))) {
+      continue;
+    }
     for (final n in nodes) {
       if (n.isPrimary) assigned.add(n.collection.id);
     }
@@ -722,10 +771,10 @@ Future<List<StorylineGroup>> sideStoryStorylines(DatabaseExecutor db) async {
     );
   }
 
-  // Fallback bucket for standalone / collaboration / newly released SideStories
+  // Fallback bucket for standalone / collaboration / newly released stories
   // not assigned to any storyline yet, sorted earliest to latest.
   final unassigned = [
-    for (final c in sideStories)
+    for (final c in fallbackPool)
       if (!assigned.contains(c.id)) c,
   ]..sort((a, b) {
       final ta = a.startTime ?? (1 << 30), tb = b.startTime ?? (1 << 30);

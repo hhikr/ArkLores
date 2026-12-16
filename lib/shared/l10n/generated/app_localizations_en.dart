@@ -1633,6 +1633,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get storylineDiscreteHint => 'Standalone themed stories';
 
   @override
+  String get storyArchivesTitle => 'Story Archives';
+
+  @override
+  String get storyArchivesMovement => 'Movements';
+
+  @override
+  String storyArchivesMovementDesc(int n) {
+    return '$n storylines across Main, SideStory & Mini-Stories';
+  }
+
+  @override
+  String get storyArchivesCategories => 'Categories';
+
+  @override
+  String get storyArchivesCategoriesDesc =>
+      'Main Theme · SideStory · Mini-Stories';
+
+  @override
+  String get storyArchivesAllTitle => 'All Stories';
+
+  @override
   String get collectionArtSpoilerTitle => 'May contain spoilers';
 
   @override
@@ -2011,7 +2032,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get storyArtPackCancel => 'Cancel';
 
   @override
-  String get storyArtCredit => 'Images: ArknightsAssets2 / Hypergryph';
+  String get storyArtCredit => 'Images: Arkwaifu (CC BY-NC 4.0) / Hypergryph';
 
   @override
   String get storyArtPackEndfield => 'Endfield stories have no art data.';

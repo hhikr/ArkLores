@@ -1563,6 +1563,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get storylineDiscreteHint => '相对独立的主题故事';
 
   @override
+  String get storyArchivesTitle => '故事档案';
+
+  @override
+  String get storyArchivesMovement => '曲谱';
+
+  @override
+  String storyArchivesMovementDesc(int n) {
+    return '$n 条故事线 · 串联主线、SideStory 与故事集';
+  }
+
+  @override
+  String get storyArchivesCategories => '分类';
+
+  @override
+  String get storyArchivesCategoriesDesc => '主题曲 · SideStory · 故事集';
+
+  @override
+  String get storyArchivesAllTitle => '全部故事';
+
+  @override
   String get collectionArtSpoilerTitle => '可能有剧透';
 
   @override
@@ -1924,7 +1944,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get storyArtPackCancel => '取消';
 
   @override
-  String get storyArtCredit => '图片：ArknightsAssets2 / 鹰角网络';
+  String get storyArtCredit => '图片：Arkwaifu（CC BY-NC 4.0）/ 鹰角网络';
 
   @override
   String get storyArtPackEndfield => '终末地的剧情没有美术数据。';

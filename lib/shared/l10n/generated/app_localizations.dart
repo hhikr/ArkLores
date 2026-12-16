@@ -2876,6 +2876,42 @@ abstract class AppLocalizations {
   /// **'Standalone themed stories'**
   String get storylineDiscreteHint;
 
+  /// No description provided for @storyArchivesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Story Archives'**
+  String get storyArchivesTitle;
+
+  /// No description provided for @storyArchivesMovement.
+  ///
+  /// In en, this message translates to:
+  /// **'Movements'**
+  String get storyArchivesMovement;
+
+  /// No description provided for @storyArchivesMovementDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} storylines across Main, SideStory & Mini-Stories'**
+  String storyArchivesMovementDesc(int n);
+
+  /// No description provided for @storyArchivesCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Categories'**
+  String get storyArchivesCategories;
+
+  /// No description provided for @storyArchivesCategoriesDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Main Theme · SideStory · Mini-Stories'**
+  String get storyArchivesCategoriesDesc;
+
+  /// No description provided for @storyArchivesAllTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'All Stories'**
+  String get storyArchivesAllTitle;
+
   /// No description provided for @collectionArtSpoilerTitle.
   ///
   /// In en, this message translates to:
@@ -3533,7 +3569,7 @@ abstract class AppLocalizations {
   /// No description provided for @storyArtCredit.
   ///
   /// In en, this message translates to:
-  /// **'Images: ArknightsAssets2 / Hypergryph'**
+  /// **'Images: Arkwaifu (CC BY-NC 4.0) / Hypergryph'**
   String get storyArtCredit;
 
   /// No description provided for @storyArtPackEndfield.

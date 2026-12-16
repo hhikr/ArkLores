@@ -14,7 +14,7 @@ import '../../shared/widgets/search_marks.dart';
 import 'library_pages.dart';
 import 'library_widgets.dart';
 
-enum _ShelfSort { time, words, storyline }
+enum _ShelfSort { time, words }
 
 /// The collections of one shelf; the codex shelf lists its entry types.
 class ShelfPage extends ConsumerStatefulWidget {
@@ -93,10 +93,6 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
 
   Widget _collections(AppThemeTokens theme) {
     final all = ref.watch(collectionsOfKindProvider(widget.kind));
-    final storylines = widget.kind == 'sidestory'
-        ? (ref.watch(sideStoryStorylinesProvider).valueOrNull ??
-            const <StorylineGroup>[])
-        : const <StorylineGroup>[];
     final words = ref
             .watch(collectionWordCountsProvider(gameOfId(widget.kind)))
             .valueOrNull ??
@@ -108,174 +104,61 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
         title: context.t.libraryEmpty,
       ),
       data: (list) {
-        final hasStorylines =
-            widget.kind == 'sidestory' && storylines.isNotEmpty;
-        final activeSort =
-            (!hasStorylines && _sort == _ShelfSort.storyline)
-                ? _ShelfSort.time
-                : _sort;
-        final canSort =
-            list.where((c) => c.stories > 0).length > 1 || hasStorylines;
+        final canSort = list.where((c) => c.stories > 0).length > 1;
         final q = _filter.trim().toLowerCase();
 
-        final sortWidget = hasStorylines
-            ? SegmentedChoice<_ShelfSort>(
-                key: const ValueKey('shelf-sort'),
-                options: [
-                  (_ShelfSort.time, context.t.librarySortTime),
-                  (_ShelfSort.words, context.t.librarySortWords),
-                  (_ShelfSort.storyline, context.t.librarySortStoryline),
-                ],
-                value: activeSort,
-                onChanged: (v) => setState(() => _sort = v),
-              )
-            : SizedBox(
-                width: 128,
-                child: SegmentedChoice<_ShelfSort>(
-                  key: const ValueKey('shelf-sort'),
-                  options: [
-                    (_ShelfSort.time, context.t.librarySortTime),
-                    (_ShelfSort.words, context.t.librarySortWords),
-                  ],
-                  value: activeSort,
-                  onChanged: (v) => setState(() => _sort = v),
-                ),
-              );
+        final sortWidget = SizedBox(
+          width: 128,
+          child: SegmentedChoice<_ShelfSort>(
+            key: const ValueKey('shelf-sort'),
+            options: [
+              (_ShelfSort.time, context.t.librarySortTime),
+              (_ShelfSort.words, context.t.librarySortWords),
+            ],
+            value: _sort,
+            onChanged: (v) => setState(() => _sort = v),
+          ),
+        );
 
         return Column(
           children: [
             if (list.length > 12)
-              if (hasStorylines) ...[
-                FilterField(
-                  hint: context.t.libraryFilterHint,
-                  onChanged: (v) => setState(() => _filter = v),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                  child: sortWidget,
-                ),
-              ] else
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilterField(
-                        hint: context.t.libraryFilterHint,
-                        onChanged: (v) => setState(() => _filter = v),
-                      ),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilterField(
+                      hint: context.t.libraryFilterHint,
+                      onChanged: (v) => setState(() => _filter = v),
                     ),
-                    if (canSort)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 16, top: 4),
-                        child: sortWidget,
-                      ),
-                  ],
-                )
+                  ),
+                  if (canSort)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 16, top: 4),
+                      child: sortWidget,
+                    ),
+                ],
+              )
             else if (canSort)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                child: hasStorylines
-                    ? sortWidget
-                    : Align(
-                        alignment: Alignment.centerRight,
-                        child: sortWidget,
-                      ),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: sortWidget,
+                ),
               ),
             Expanded(
-              child: activeSort == _ShelfSort.storyline
-                  ? _storylineList(theme, storylines, q)
-                  : _flatCollectionList(
-                      theme,
-                      list,
-                      words,
-                      q,
-                      byWords: activeSort == _ShelfSort.words,
-                    ),
+              child: _flatCollectionList(
+                theme,
+                list,
+                words,
+                q,
+                byWords: _sort == _ShelfSort.words,
+              ),
             ),
           ],
         );
       },
     );
-  }
-
-  /// Level 1 of the SideStory Storyline view: storyline groups (arcs/regions)
-  /// plus the fallback bucket for unassigned SideStory collections.
-  Widget _storylineList(
-    AppThemeTokens theme,
-    List<StorylineGroup> storylines,
-    String q,
-  ) {
-    final shown = q.isEmpty
-        ? storylines
-        : [
-            for (final g in storylines)
-              if (_storylineMatches(g, q)) g,
-          ];
-    if (shown.isEmpty) {
-      return LibraryMessage(
-        icon: Icons.search_off_sharp,
-        title: context.t.libraryNoResults,
-        action: SearchFurtherButton(
-          query: _filter,
-          scope: shelfScope(widget.kind),
-          label: shelfLabel(context, widget.kind),
-        ),
-      );
-    }
-    return SearchMarks(
-      words: searchWords(_filter),
-      child: ListView.separated(
-        key: const ValueKey('storyline-group-list'),
-        padding: EdgeInsets.fromLTRB(
-          16,
-          4,
-          16,
-          24 + MediaQuery.paddingOf(context).bottom,
-        ),
-        itemCount: shown.length,
-        separatorBuilder: (_, __) => rowDivider(theme),
-        itemBuilder: (context, i) {
-          final g = shown[i];
-          final title = g.isFallback ? context.t.storylineOther : g.name;
-          final primary = g.primaryCollections;
-          final sample = primary.take(3).map((c) => c.name).join(' / ');
-          final subtitle = [
-            context.t.libraryCountCollections(primary.length),
-            if (sample.isNotEmpty) sample,
-          ].join(' / ');
-          return LibraryRow(
-            key: ValueKey('storyline-group-${g.id}'),
-            leading: SizedBox(
-              width: 28,
-              child: Text(
-                (i + 1).toString().padLeft(2, '0'),
-                style: theme.field(color: theme.textMuted, size: 14),
-              ),
-            ),
-            title: title,
-            subtitle: subtitle,
-            subtitleLines: 1,
-            trailing: Icon(
-              Icons.chevron_right_sharp,
-              color: theme.textMuted,
-            ),
-            onTap: () => pushLibraryPage(
-              context,
-              (_) => StorylineDetailPage(group: g),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  bool _storylineMatches(StorylineGroup g, String q) {
-    final name =
-        (g.isFallback ? context.t.storylineOther : g.name).toLowerCase();
-    if (name.contains(q)) return true;
-    for (final n in g.nodes) {
-      if (n.collection.name.toLowerCase().contains(q)) return true;
-    }
-    return false;
   }
 
   Widget _flatCollectionList(
