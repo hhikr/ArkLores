@@ -36,6 +36,25 @@ void openCitedMaterial(
       MaterialReaderPage(pageId: pageId, start: start, end: end),
     );
 
+/// Opens a single cited chapter of Terra Lore (`大地巡旅`) from a Terra Timeline
+/// source, scrolled directly to paragraphs [start]–[end] with highlight rail
+/// and without exposing book-wide chapter navigation or a global TOC.
+void openTimelineCitedMaterial(
+  BuildContext context,
+  String pageId,
+  int start,
+  int end,
+) =>
+    openMaterialPage(
+      context,
+      MaterialReaderPage(
+        pageId: pageId,
+        start: start,
+        end: end,
+        showFullChapter: true,
+      ),
+    );
+
 /// An included source (not the user's own): read only through what Ask
 /// cites of it.
 bool _included(MaterialDocument doc) => !doc.sourceId.startsWith('personal/');
@@ -293,10 +312,12 @@ class MaterialReaderPage extends ConsumerWidget {
     required this.pageId,
     this.start = 0,
     this.end,
+    this.showFullChapter = false,
   });
   final String pageId;
   final int start;
   final int? end;
+  final bool showFullChapter;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final doc = ref.watch(citedMaterialProvider(pageId));
@@ -361,9 +382,10 @@ class MaterialReaderPage extends ConsumerWidget {
             );
           }
 
-          // An included text is not shown whole: the paragraphs cited,
-          // after a line that says so.
-          if (_included(d)) {
+          // An included text is not shown whole from Ask citations: only the
+          // cited paragraphs, unless explicitly opened as a single timeline
+          // source chapter ([showFullChapter]).
+          if (_included(d) && !showFullChapter) {
             final last = math.min(end ?? start, d.blocks.length - 1);
             return ListView(
               padding: pagePadding(
