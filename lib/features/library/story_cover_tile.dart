@@ -13,7 +13,6 @@ class StoryCoverRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: children.first),
           const SizedBox(width: 8),
@@ -63,79 +62,79 @@ class StoryCoverTile extends ConsumerWidget {
               ),
             ),
           ),
-          child: Stack(
-            children: [
-              if (image != null) ...[
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 68),
-                  child: Image(
-                    image: image,
-                    width: double.infinity,
-                    fit: BoxFit.fitWidth,
-                    errorBuilder: (_, __, ___) => const SizedBox(
-                      height: 112,
-                      width: double.infinity,
-                      child: ColoredBox(color: Colors.black54),
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (image != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Center(
+                      child: Image(
+                        image: image,
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.center,
+                        errorBuilder: (_, __, ___) =>
+                            const ColoredBox(color: Colors.black54),
+                      ),
                     ),
                   ),
-                ),
-                const Positioned.fill(
-                  child: DecoratedBox(
+                  const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [Colors.transparent, Color(0xcc000000)],
-                        stops: [0.55, 1.0],
+                        stops: [0.62, 1.0],
+                      ),
+                    ),
+                  ),
+                ],
+                PositionedDirectional(
+                  top: 6,
+                  end: 6,
+                  child: ColoredBox(
+                    color: theme.bgPrimary,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('$count', style: theme.field()),
+                          Icon(
+                            expanded == null
+                                ? Icons.chevron_right_sharp
+                                : active
+                                    ? Icons.expand_less_sharp
+                                    : Icons.expand_more_sharp,
+                            size: 18,
+                            color: theme.textPrimary,
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
-              ] else
-                const SizedBox(height: 112, width: double.infinity),
-              PositionedDirectional(
-                top: 6,
-                end: 6,
-                child: ColoredBox(
-                  color: theme.bgPrimary,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('$count', style: theme.field()),
-                        Icon(
-                          expanded == null
-                              ? Icons.chevron_right_sharp
-                              : active
-                                  ? Icons.expand_less_sharp
-                                  : Icons.expand_more_sharp,
-                          size: 18,
-                          color: theme.textPrimary,
+                Positioned(
+                  left: 10,
+                  right: 10,
+                  bottom: 10,
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.heading(15).copyWith(
+                          color:
+                              image == null ? theme.textPrimary : Colors.white,
                         ),
-                      ],
-                    ),
                   ),
                 ),
-              ),
-              Positioned(
-                left: 10,
-                right: 10,
-                bottom: 8,
-                child: Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.heading(15).copyWith(
-                        color:
-                            image == null ? theme.textPrimary : Colors.white,
-                      ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
