@@ -63,8 +63,7 @@ UPSTREAM_API = 'https://api.github.com/repos/Kengxxiao/ArknightsGameData'
 REPO = 'hhikr/ArkLores'
 TAG = 'gamedata-channel'
 CHANNEL_URL = f'https://github.com/{REPO}/releases/download/{TAG}/gamedata_channel.json'
-ASSETS_REPO = 'https://github.com/ArknightsAssets/ArknightsAssets2.git'
-ASSETS_BRANCH = 'cn'
+ARKWAIFU_DB = 'https://arkwaifu.sgp1.cdn.digitaloceanspaces.com/arkwaifu.sqlite3'
 BACKUP_TAG = 'arklores-knowledge-base'
 KB_GZ = 'arklores_gamedata_zh.db.gz'
 KB_DB = 'arklores_gamedata_zh.db'
@@ -97,7 +96,7 @@ MAX_SHRINK = 0.01
 
 CONTENT_TABLES = ['story_lines', 'normalized_records', 'entries', 'entry_links', 'collections', 'entities',
                   'entity_aliases', 'entity_documents', 'story_catalog', 'story_line_portraits', 'story_art_events',
-                  'terra_timeline', 'terra_timeline_sources']
+                  'terra_timeline', 'terra_timeline_sources', 'story_covers']
 VERIFY_ATTEMPTS = 5
 VERIFY_WAIT = 60
 PRTS_API = 'https://prts.wiki/api.php'
@@ -440,9 +439,10 @@ def upstream_head():
     return output.split()[0]
 
 
-def assets_head():
-    output = subprocess.run(['git', 'ls-remote', ASSETS_REPO, f'refs/heads/{ASSETS_BRANCH}'], capture_output=True, text=True, timeout=120, check=True).stdout
-    return output.split()[0]
+def url_etag(url):
+    request = urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'arklores-kb-bot'})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.headers.get('ETag') or response.headers.get('Last-Modified') or ''
 
 
 def commit_date_of(sha, token, api=UPSTREAM_API):
@@ -516,7 +516,7 @@ class Bot:
 
     def stage(self, name, detail=''):
         print(f'[{iso(now())}] {name} {detail}', flush=True)
-        self.show(stage=name, detail=detail, progress=None)
+        self.show(stage=name, stage_at=iso(now()), detail=detail, progress=None)
         if self.run_record is not None:
             self.run_record['stages'].append({'name': name, 'at': iso(now())})
 
@@ -535,15 +535,31 @@ class Bot:
             print(line, flush=True)
             tail = (tail + [line])[-12:]
             if line.strip():
-                self.show(force=False, detail=line.strip()[:200])
+                text = line.strip()[:200]
+                progress = self._parse_tool_progress(text)
+                if progress is not None:
+                    self.show(force=False, detail=text, progress=progress)
+                else:
+                    self.show(force=False, detail=text)
         process.wait()
         return process.returncode, tail
+
+    @staticmethod
+    def _parse_tool_progress(text):
+        for prefix, label in (('groups=', '立绘组'), ('art=', '剧情图')):
+            if prefix in text:
+                part = text.split(prefix, 1)[1].split()[0]
+                if '/' in part:
+                    done_s, total_s = part.split('/', 1)
+                    if done_s.isdigit() and total_s.isdigit() and int(total_s) > 0:
+                        return {'done': int(done_s), 'total': int(total_s), 'unit': 'count', 'label': label}
+        return None
 
     def finish(self, outcome, summary, **fields):
         if self.run_record is not None:
             self.run_record.update(outcome=outcome, summary=summary, finished_at=iso(now()), **fields)
             self.status['runs'] = [self.run_record] + self.status['runs'][:RUNS_KEPT - 1]
-        self.show(running=False, stage=None, detail=None, progress=None, last_check_at=iso(now()), last_outcome=outcome, last_summary=summary)
+        self.show(running=False, stage=None, stage_at=None, run_started_at=None, detail=None, progress=None, last_check_at=iso(now()), last_outcome=outcome, last_summary=summary)
 
     def main(self):
         self.show(running=True, stage='检查上游', detail='', progress=None, dry_run=self.dry_run)
@@ -815,7 +831,9 @@ class Bot:
         with gzip.open(base_gz, 'rb') as source, open(base_db, 'wb') as output:
             shutil.copyfileobj(source, output, 1 << 20)
         base_gz.unlink()
-        self.stage('下载已发布的高清美术包')
+        self.stage('下载美术元数据与已发布的高清美术包')
+        art_db = self.work / 'arkwaifu.sqlite3'
+        download(ARKWAIFU_DB, art_db, None, self.progress)
         previous = self.work / 'previous' / PACK_HD
         previous.parent.mkdir(exist_ok=True)
         download(hd['url'], previous, hd['sha256'], self.progress)
@@ -823,7 +841,7 @@ class Bot:
         out.parent.mkdir(exist_ok=True)
         self.stage('打包高清剧情美术')
         code, tail = self.tool([sys.executable, self.bin / 'portraits' / 'build_portrait_pack.py', '--variant=hd', f'--kb={base_db}', f'--cache={self.work / "sprites"}',
-                                f'--art-cache={self.work / "art"}', f'--out={out}', f'--previous={previous}', '--on-demand', '--workers=1'], cwd=self.work)
+                                f'--art-cache={self.work / "art"}', f'--arkwaifu-db={art_db}', f'--out={out}', f'--previous={previous}', '--on-demand', '--workers=1'], cwd=self.work)
         if code != 0:
             raise RuntimeError('打包退出码 %s：%s' % (code, ' / '.join(tail[-3:])))
         for name in ('sprites', 'art'):
@@ -897,6 +915,7 @@ class Bot:
 
     def begin(self, commit, kind):
         self.run_record = {'started_at': iso(now()), 'commit': commit, 'kind': kind, 'stages': []}
+        self.show(run_started_at=self.run_record['started_at'])
         self.state['building'] = commit
         self.save_state()
 
@@ -934,6 +953,7 @@ class Bot:
         # New stories may be what the timeline's sources name: the page is
         # written in again. A failure keeps the timeline the database had.
         timeline = self.add_timeline(new_db)
+        covers = self.sync_covers(new_db)
 
         self.stage('检查结果')
         tables = changed_tables(base_db, new_db)
@@ -967,6 +987,7 @@ class Bot:
 
         files = {KB_GZ: new_gz, KB_MANIFEST: new_manifest}
         update = {'sha256': sha256_of(new_gz), 'size': new_gz.stat().st_size, 'commit': head, 'commit_date': date}
+        update['story_covers'] = covers
         if timeline:
             update['timeline_revision'] = timeline
         kb_patch_name, kb_patch_path, kb_patches = self.build_sqlite_patch(channel, 'arknights', base_db, new_db, update['sha256'], update['size'], 'gamedata')
@@ -1018,29 +1039,42 @@ class Bot:
         self.show(timeline={'state': 'written', 'revision': revision, 'at': iso(now())})
         return revision
 
-    def sync_timeline(self, channel):
+    def sync_covers(self, path):
+        self.stage('同步故事封面')
+        try:
+            import story_covers
+            result = story_covers.sync(path, self.bin / 'story_covers', prts_get)
+            self.show(story_covers={**result, 'at': iso(now())})
+            return result
+        except Exception as error:
+            self.show(story_covers={'why': self.redact(error), 'at': iso(now())})
+            return {'added': 0, 'pending': 1}
+
+    def sync_timeline(self, channel, covers_only=False):
         """Once a day, when nothing else is to be done: a new revision of the
         timeline page goes into the published knowledge base, whose game data
         stays as it is. True when this took the run."""
         kb = channel['arknights']
         checked = parse_time(self.state.get('timeline_checked_at'))
-        if checked and now() - checked < TIMELINE_CHECK and not self.force:
+        need_covers = covers_only or bool(kb.get('story_covers', {}).get('pending'))
+        if not covers_only and checked and now() - checked < TIMELINE_CHECK and not self.force:
             return False
         try:
-            revision = timeline_revision()
+            revision = kb.get('timeline_revision') if covers_only else timeline_revision()
         except Exception as error:
             self.show(timeline={'state': 'failed', 'why': self.redact(error), 'at': iso(now())})
             return False
         self.state['timeline_checked_at'] = iso(now())
         self.save_state()
-        if revision == kb.get('timeline_revision'):
+        same = revision == kb.get('timeline_revision')
+        if same and not need_covers:
             self.show(timeline={'state': 'current', 'revision': revision, 'at': iso(now())})
             return False
         failure = self.state.get('timeline_failure') or {}
-        if failure.get('revision') == revision and failure.get('count', 0) >= MAX_FAILURES and not self.force:
+        if not covers_only and failure.get('revision') == revision and failure.get('count', 0) >= MAX_FAILURES and not self.force:
             return False
 
-        self.begin(kb.get('commit'), 'timeline')
+        self.begin(kb.get('commit'), 'covers' if same else 'timeline')
         try:
             self.fresh_work()
             base_gz = self.work / 'base' / KB_GZ
@@ -1054,8 +1088,14 @@ class Bot:
             with gzip.open(base_gz, 'rb') as source, open(base_db, 'wb') as output:
                 shutil.copyfileobj(source, output, 1 << 20)
             shutil.copy2(base_db, new_db)
-            written = self.add_timeline(new_db)
-            if not written:
+            covers = self.sync_covers(new_db)
+            if same and not covers['added']:
+                self.state.pop('building', None)
+                self.save_state()
+                self.finish('idle', '没有新增故事封面')
+                return True
+            written = revision if same else self.add_timeline(new_db)
+            if not same and not written:
                 raise RuntimeError(self.status.get('timeline', {}).get('why') or '没能写入泰拉年表')
             self.stage('压缩与校验')
             code, tail = self.tool([self.bin / 'finalize_gamedata_assets', f'--output={new_dir}'], cwd=self.work)
@@ -1065,9 +1105,11 @@ class Bot:
             if self.dry_run:
                 self.finish('dry_run', f'试跑完成，未上传：泰拉年表 {written}，新库 {new_gz.stat().st_size} 字节')
                 return True
-            update = {'sha256': sha256_of(new_gz), 'size': new_gz.stat().st_size, 'timeline_revision': written}
+            update = {'sha256': sha256_of(new_gz), 'size': new_gz.stat().st_size, 'timeline_revision': written, 'story_covers': covers}
             files = {KB_GZ: new_gz, KB_MANIFEST: new_manifest}
             p_name, p_path, p_patches = self.build_sqlite_patch(channel, 'arknights', base_db, new_db, update['sha256'], update['size'], 'gamedata')
+            if same and not (p_name and p_path):
+                raise RuntimeError('封面增量补丁未生成，保留线上版本')
             if p_patches is not None:
                 update['patches'] = p_patches
             if p_name and p_path:
@@ -1088,7 +1130,7 @@ class Bot:
         self.state.pop('building', None)
         self.save_state()
         self.show(published={**self.status.get('published', {}), 'sha256': update['sha256'], 'published_at': iso(now())})
-        self.finish('published', f'已发布新的泰拉年表（版本 {written}）')
+        self.finish('published', f"已补充 {covers['added']} 张故事封面" if same else f'已发布新的泰拉年表（版本 {written}）')
         return True
 
     def no_content(self, head, changes):
@@ -1101,7 +1143,9 @@ class Bot:
     def build_pack(self, channel, kb_path, commit, sprites, images):
         """Returns (pack path, channel fields), or (None, None) when the pack gains nothing."""
         asset = channel['arknights_story_art']
-        self.stage('下载已发布的美术包', f'新立绘 {sprites}，新图 {images}')
+        self.stage('下载美术元数据与已发布的美术包', f'新立绘 {sprites}，新图 {images}')
+        art_db = self.work / 'arkwaifu.sqlite3'
+        download(ARKWAIFU_DB, art_db, None, self.progress)
         previous_dir = self.work / 'previous'
         previous_dir.mkdir(exist_ok=True)
         previous = previous_dir / PACK
@@ -1110,16 +1154,15 @@ class Bot:
         out.parent.mkdir(exist_ok=True)
         self.stage('打包剧情美术')
         code, tail = self.tool([sys.executable, self.bin / 'portraits' / 'build_portrait_pack.py', f'--kb={kb_path}', f'--cache={self.work / "sprites"}',
-                                f'--art-cache={self.work / "art"}', f'--out={out}', f'--previous={previous}', '--on-demand', '--workers=1'], cwd=self.work)
+                                f'--art-cache={self.work / "art"}', f'--arkwaifu-db={art_db}', f'--out={out}', f'--previous={previous}', '--on-demand', '--workers=1'], cwd=self.work)
         if code != 0:
             raise RuntimeError('打包退出码 %s：%s' % (code, ' / '.join(tail[-3:])))
         before, after = pack_counts(previous), pack_counts(out)
-        artwork_version = pack_artwork_version(out)
         shutil.rmtree(self.work / 'sprites', ignore_errors=True)
         shutil.rmtree(self.work / 'art', ignore_errors=True)
-        # Upstream asset repo may lag behind a brand-new event: come back for missing images.
+        # Arkwaifu may not have a new story's images yet: come back for them.
         if after['missing_count'] > before['missing_count'] or after['art_missing_count'] > before['art_missing_count']:
-            self.state['pack_pending'] = {'assets_commit': artwork_version, 'missing': after['missing_count'] + after['art_missing_count']}
+            self.state['pack_pending'] = {'etag': url_etag(ARKWAIFU_DB), 'missing': after['missing_count'] + after['art_missing_count']}
         else:
             self.state.pop('pack_pending', None)
         self.save_state()
@@ -1128,9 +1171,9 @@ class Bot:
         return out, {'sha256': sha256_of(out), 'size': out.stat().st_size, 'kb_commit': commit}
 
     def retry_pack(self, channel):
-        """ArknightsAssets2 published new images for a pack that was missing some. True when this took the run."""
+        """Arkwaifu published new images for a pack that was missing some. True when this took the run."""
         pending = self.state.get('pack_pending')
-        if not pending or assets_head() == pending.get('assets_commit'):
+        if not pending or url_etag(ARKWAIFU_DB) == pending.get('etag'):
             return False
         kb = channel['arknights']
         self.begin(kb.get('commit'), 'pack')
@@ -1294,6 +1337,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--root', default='/srv/arklores-bot')
     parser.add_argument('--dry-run', action='store_true', help='build and check, upload nothing')
+    parser.add_argument('--covers-only', action='store_true', help='only backfill archive posters')
     parser.add_argument('--force', action='store_true', help='do not wait for quiet, try a held commit again')
     args = parser.parse_args()
     # systemd gives no locale, and the stage names are Chinese.
@@ -1307,7 +1351,14 @@ def main():
         except OSError:
             print('another run is in progress', flush=True)
             return 0
-        return Bot(root, args.dry_run, args.force).main()
+        bot = Bot(root, args.dry_run, args.force)
+        if args.covers_only:
+            try:
+                bot.sync_timeline(fetch_channel(), covers_only=True)
+                return 1 if bot.state.get('timeline_failure') else 0
+            finally:
+                shutil.rmtree(bot.work, ignore_errors=True)
+        return bot.main()
 
 
 if __name__ == '__main__':

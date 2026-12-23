@@ -203,13 +203,13 @@ v0.17.0 上的两个库保留，是 v0.17.0–v0.19.0 的 APK 里烘进的备用
 - **磁盘上不留数据**（开发者要求）：源文件、旧库、新库、美术包、原图都在 `work/` 里，每次运行结束整个删掉，只留工具（`bin/`）、`state.json` 和 `status/status.json`。增量更新不需要旧的源目录：`SourceSync` 现下变化的文件与上下文表。有美术包的一次运行（2026-11-02 实测：`17759cc` → `63c7cec`，+82 / 改 21 篇剧情，向量 ¥0.22）磁盘峰值约 2.3 GB、内存 1.1 GB、25 分钟，2001 套立绘里沿用 1923 套。
 - **不发布**：内容表逐行比较没有差别（只改了玩法表或 CI）时记下这个提交，不让手机重下。
 - **停下等人**（`/endmin` 上显示“需要处理”，这个提交不再重试，新提交会重新开始；`--force` 重试）：剧情行、条目、向量等减少超过 1%，`collections.kind` 或 `entries.type` 出现新种类（要去查名字），向量估算超限，同一提交连续失败 3 次。
-- **美术包**：只有新库用到旧库没有的立绘或图才重打；`--on-demand` 不留原图，直接从 `ArknightsAssets/ArknightsAssets2`（`cn` 分支）浅层无对象克隆取清单、按需下载要编码的 PNG 并在编码后删除，CG 标题与描述直接从 `Kengxxiao/ArknightsGameData` 的 `stage_table.json` 与 `story_review_meta_table.json` 读取；签名用 `object_key` 与 git blob SHA（本机与服务器通用）。立绘、图或标题数变多才发布。上游解包仓库尚未收录的图记在 `pack_pending`（记录 `assets_commit`），`ArknightsAssets2` `cn` 分支有新提交后再补打。
+- **美术包**：只有新库用到旧库没有的立绘或图才重打；`--on-demand` 不留原图，只下载要编码的那几套，编码完就删；签名用 Arkwaifu 元数据里的大小（等于缓存文件的大小，所以与本机打的包通用）。立绘、图或标题数变多才发布。Arkwaifu 还没收录的图记在 `pack_pending`，它的元数据更新后再补打。
 - **发布**：所有文件都传完（`<名字>.new`，核对哈希）才替换，渠道文件最后；替换前把被换下的文件传到网站备份仓库的 `arklores-knowledge-base` Release，只留上一份。回滚就是从那里把文件和渠道文件传回来。
 - **高清美术包**（开发者 2026-11-12，`PORTRAITS.md` §3）：第一版由开发者在本机打包，用 `publish_gamedata.ps1`（env 的 `STORY_ART_HD_*`）发布。之后每次运行在知识库那一步结束、`work/` 清空之后看一次：
-  高清包的 `follows` 不等于现在标准包的 SHA-256，就下载已发布的知识库和已发布的高清包，`--variant=hd --on-demand` 从 `ArknightsAssets2` 与 `ArknightsGameData` 重打、备份旧的、只替换高清包与渠道文件。
+  高清包的 `follows` 不等于现在标准包的 SHA-256，就下载已发布的知识库、Arkwaifu 元数据和已发布的高清包，`--variant=hd --on-demand` 重打、备份旧的、只替换高清包与渠道文件。
   磁盘剩余不到“高清包大小 × 2 + 1 GB”就不打，在状态里写 `hd.state = skipped` 和原因；失败另记 `hd_failure`，同一个标准包连续失败 3 次后不再试，不影响知识库的更新。网站管理页还没有显示 `hd` 这一项。
 - **env 不再是真相**：机器人不能提交，`tools/release_gamedata.env` 的明日方舟与美术包值会落后。所以发布工作流（`android-release.yml`）从线上渠道文件取值，`publish_gamedata.ps1` 只写这次传的文件、其余保留线上的值。
-- **部署**：工具用 `dart compile exe <工具>.dart --target-os=linux --target-arch=x64` 交叉编译 `update_gamedata`、`finalize_gamedata_assets`、`build_endfield_database`、`build_story_embeddings`、`build_terra_timeline`（2026-11-14），连同 `kb_bot.py`、`ef_data.py`、`tools/portraits/` 的脚本（`build_portrait_pack.py`、`fetch_assets.py`、`story_art.py`）放进 `/srv/arklores-bot/bin/`；`bin/lib/libsqlite3.so` 链接到系统的 `libsqlite3.so.0`（Dart 工具按这个名字加载）；服务器要有 `python3-pil` 与 `git`。凭据只在 `/etc/arklores-bot/env`（600），单元文件在 `tools/kb_bot/`，限制内存和 CPU、让着网站。
+- **部署**：工具用 `dart compile exe <工具>.dart --target-os=linux --target-arch=x64` 交叉编译 `update_gamedata`、`finalize_gamedata_assets`、`build_endfield_database`、`build_story_embeddings`、`build_terra_timeline`（2026-11-14），连同 `kb_bot.py`、`ef_data.py`、`tools/portraits/` 的三个脚本放进 `/srv/arklores-bot/bin/`；`bin/lib/libsqlite3.so` 链接到系统的 `libsqlite3.so.0`（Dart 工具按这个名字加载）；服务器要有 `python3-pil`。凭据只在 `/etc/arklores-bot/env`（600），单元文件在 `tools/kb_bot/`，限制内存和 CPU、让着网站。
 
 ## 8. App 端的安装与兼容
 
@@ -346,7 +346,8 @@ dart run tools/build_endfield_database.dart --tables=<表目录> --missions=<Mis
 PRTS Wiki《泰拉年表》（CC BY-NC-SA 4.0）收进明日方舟库，供资料页（“泰拉年表”，排在书架第一位）和问答（`timeline` 工具，`ASK_AGENT.md` §3.3）使用。可选：没有这几张表的库照常可用。
 
 - 表：`terra_timeline`（每件事一行：编号、先后、纪元/世纪/年份标题、年份范围、日期或时段、正文、是否平行世界）、`terra_timeline_sources`（出处：Wiki 上写的文字、链接的页面、对上的 `story_id`）、`terra_timeline_meta`（页面、许可、版本、构建时间）；manifest 记 `terra_timeline_revision`。
-- 编号是 `timeline/<正文的 SHA-1 前 12 位>`，正文相同的按页面顺序加 `-2`、`-3`：正文不变编号就不变，会话里保存的出处仍然指向同一件事。
+- 更新年表时以**上一版已发布的库**为底库。导入工具先读取旧事件，优先按年代、时间、世界线、出处和正文对齐。同年代同世界线内唯一的相同正文可跨日期或出处修订沿用编号。其余事件只有在时间和出处等信息一致、正文仅增删或替换一个字、较短正文至少三字且双向唯一时才继承旧编号。新增或无法确认的事件使用独立的 UUID。玩家配图和会话引用沿用原编号。
+- 没有旧年表时，首次建表仍按旧规则从年代与正文生成编号。空库重建无法恢复历史编号，发布前务必保留上一版年表及出处表。
 - 出处只在 Wiki 链接写成 `<关卡号> <章名>/BEG|END|NBT`，而目录里恰好一篇剧情的关卡号、章名、行动前/行动后/幕间都相同时才对上剧情；干员档案、模组、密录的链接和目录里没有关卡号的故事集不对（不按名字猜）。
   2026-11-14 的页面（revid 445772）：914 件事，指向剧情的链接 687 条，对上 593 条。
 - 命令（在已有的库上原地加表，其他内容不动；默认从 PRTS 的 MediaWiki API 取一次页面）：

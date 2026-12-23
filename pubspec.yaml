@@ -115,6 +115,7 @@ flutter:
   # https://flutter.dev/to/asset-from-package
   assets:
     - assets/materials/terra.json.gz
+    - assets/story_covers/
 
   # Localization code generation (flutter gen-l10n)
   generate: true

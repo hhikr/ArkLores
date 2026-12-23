@@ -330,31 +330,22 @@ class PackRetryTest(unittest.TestCase):
         self.addCleanup(self.root.cleanup)
         (Path(self.root.name) / 'status').mkdir()
         self.bot = kb_bot.Bot(self.root.name)
-        self.real_assets_head = kb_bot.assets_head
-        self.addCleanup(setattr, kb_bot, 'assets_head', self.real_assets_head)
+        self.real_url_etag = kb_bot.url_etag
+        self.addCleanup(setattr, kb_bot, 'url_etag', self.real_url_etag)
 
-    def test_retry_pack_skips_when_assets_commit_unchanged(self):
-        self.bot.state['pack_pending'] = {'assets_commit': 'abc123', 'missing': 2}
-        kb_bot.assets_head = lambda: 'abc123'
+    def test_retry_pack_skips_when_etag_unchanged(self):
+        self.bot.state['pack_pending'] = {'etag': 'etag-1', 'missing': 2}
+        kb_bot.url_etag = lambda url: 'etag-1'
         self.assertFalse(self.bot.retry_pack({'arknights': {'commit': 'c1'}}))
 
-    def test_retry_pack_triggers_when_legacy_etag_pending_or_new_assets_commit(self):
+    def test_retry_pack_triggers_when_etag_changes(self):
         self.bot.state['pack_pending'] = {'etag': 'old-etag', 'missing': 2}
-        kb_bot.assets_head = lambda: 'newcommit456'
+        kb_bot.url_etag = lambda url: 'new-etag'
         called = []
         self.bot.fresh_work = lambda: called.append(True) or (_ for _ in ()).throw(RuntimeError('stop'))
         with self.assertRaises(RuntimeError):
             self.bot.retry_pack({'arknights': {'commit': 'c1'}})
         self.assertEqual(called, [True])
-
-    def test_pack_artwork_version_reads_manifest(self):
-        pack = Path(self.root.name) / 'pack.db'
-        db = sqlite3.connect(pack)
-        db.execute('CREATE TABLE pack_manifest (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
-        db.execute("INSERT INTO pack_manifest VALUES ('source_artwork_version', 'b9f79516d2')")
-        db.commit()
-        db.close()
-        self.assertEqual(kb_bot.pack_artwork_version(pack), 'b9f79516d2')
 
 
 class DownloadTest(unittest.TestCase):
@@ -444,6 +435,17 @@ class DownloadTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             kb_bot.download('https://example.invalid/bad.bin', dest, sha='0' * 64)
         self.assertFalse(dest.exists())
+
+    def test_parse_tool_progress(self):
+        self.assertEqual(
+            kb_bot.Bot._parse_tool_progress('groups=250/1655'),
+            {'done': 250, 'total': 1655, 'unit': 'count', 'label': '立绘组'},
+        )
+        self.assertEqual(
+            kb_bot.Bot._parse_tool_progress('art=120/2750'),
+            {'done': 120, 'total': 2750, 'unit': 'count', 'label': '剧情图'},
+        )
+        self.assertIsNone(kb_bot.Bot._parse_tool_progress('Building database...'))
 
 
 if __name__ == '__main__':
