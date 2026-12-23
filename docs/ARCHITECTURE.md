@@ -1,6 +1,6 @@
 # 项目结构与模块实现
 
-> ArkLores：《明日方舟》与《明日方舟：终末地》的剧情阅读与问答 App（Flutter，Android）。写于 2026-10-22（v0.17.0），2026-11-13 按代码核对过。
+> ArkLores：《明日方舟》与《明日方舟：终末地》的剧情阅读与问答 App（Flutter，Android）。写于 2026-10-22（v0.17.0），2026-12-23（v1.2.0）按代码核对过。
 > 每个模块写“做什么、怎么做、代码在哪、细节看哪份文档”。
 
 ## 1. 总览
@@ -19,10 +19,10 @@
                        │           │
                   PRTS / Warfarin  OpenAI 兼容的 Chat / Embedding 服务
                   （问答也查，作二手出处）
-  用户库（阅读历史、我的资料）：userdata/arklores_user.db
+  用户库（阅读历史、书签与收藏夹、年表配图、我的资料）：userdata/arklores_user.db
 ```
 
-- 知识库作为 GitHub Release（固定的 `gamedata-channel`）资产发布，App 下载安装：明日方舟库与剧情美术包由服务器上的机器人每小时跟上游自动更新（`GAMEDATA_BUILD_PIPELINE.md` §7.1），也可以在 App 里从上游仓库增量更新；终末地库只能在电脑上从游戏客户端解包重建。
+- 知识库作为 GitHub Release（固定的 `gamedata-channel`）资产发布，App 下载安装：明日方舟库、终末地库、故事封面与剧情美术包均由服务器上的机器人定时跟上游自动更新并生成 SQLite 行级增量补丁（`.patch.db.gz`，`GAMEDATA_BUILD_PIPELINE.md` §7.1）；明日方舟库也可以在 App 里从上游仓库增量更新。
 - 问答只读本地库（可选查 Wiki），每条答案带由代码核对过的原文出处。
 
 ## 2. 目录
@@ -35,14 +35,14 @@ lib/
     agent/             问答：AskChatNotifier、LoreAgentLoop、工具（tools/）、提示词、答案解析、会话记录
     gamedata/          知识库：安装、渠道、检索（单库 / 两库合并）、向量、目录、只读 SQL
       build/           建库（明日方舟：导入、条目层、剧情脚本、命名；source/ 是上游同步；endfield/ 是终末地）
-    library/           资料页的查询、搜索与界面名词
-    userdata/          用户库（阅读历史、阅读进度、我的资料）
+    library/           资料页的查询、搜索、立绘/年表自定义配图与界面名词
+    userdata/          用户库（阅读历史、阅读进度、多段摘录书签与收藏夹、年表配图、我的资料）
     llm/               OpenAI 兼容的 Chat / Embedding 客户端，用量统计
     wiki/              PRTS / Warfarin 的请求、HTML → 段落、缓存与快照
     background/        长时操作的 Android 前台服务保活
   features/
-    ai/                问答页、对话列表、阅读器（story_reader_page）、工作过程、答案与出处的部件、真机调试桥
-    library/           资料页：书架、集合、条目列表、条目页、干员页、搜索、我的资料、阅读字体
+    ai/                问答页、对话列表、阅读器（story_reader_page）、多段摘录与书签（quote_selection、bookmarks_page、bookmark_editor）、工作过程、答案与出处的部件、真机调试桥
+    library/           资料页：书架、故事档案与曲谱（story_archives_page、storyline_detail_page）、泰拉年表（terra_timeline_page）、横屏六边形图谱引擎（hex_graph/）、故事封面（story_cover*）、通用摘录范围（evidence_*）、集合、条目页、干员页、剧情美术总览与立绘卡片、搜索、我的资料、阅读字体
     materials/         “资料”标签的外壳（每个游戏一页 + 我的资料）
     settings/          设置、模型服务、知识库页（下载卡、更新卡、向量卡）、Wiki 来源、首次引导（每一项设置一步，读入本机已保存的值）
     wiki/              Wiki 浏览器、站点主题适配、书签
@@ -77,7 +77,7 @@ docs/                  文档（索引见 CLAUDE.md）
 - **原文**：`story_lines`（剧情逐行，带 `kind`）、`normalized_records`（档案、语音、描述等）、`entities` / `entity_aliases` / `entity_documents`（实体与干员的整份档案）。
 - **可选**：`story_catalog`（故事集名、章名、顺序、官方梗概、上线时间、剧情回顾的开放时间）、`story_chunk_vectors`（剧情向量，12 行一块、步长 8，int8）、`record_chunk_vectors`（资料向量）、
   立绘五张表与美术事件表（0.20，明日方舟库：每句显示的立绘与按立绘、说话人的统计；每篇换场景、出 CG、出特写的位置，`PORTRAITS.md`）。图片不在库里，在单独的剧情美术包。
-  泰拉年表三张表（2026-11-14，明日方舟库，来自 PRTS Wiki，`terra_timeline.dart`，`GAMEDATA_BUILD_PIPELINE.md` §10）：资料页书架第一行“泰拉年表”（`terra_timeline_page.dart`），问答的 `timeline` 工具。
+  泰拉年表三张表（明日方舟库，来自 PRTS Wiki，`terra_timeline.dart`，`GAMEDATA_BUILD_PIPELINE.md` §10）与故事线关系表（v1.1.0 起，支持故事档案与曲谱前后置连线）：资料页书架前两行为“泰拉年表”（`terra_timeline_page.dart`）与“故事档案 / 曲谱”（`story_archives_page.dart`），均接入共用横屏六边形图谱引擎（`hex_graph/`）；问答保留 `timeline` 工具。
 - 两个游戏各一个库文件、表结构相同；**终末地的所有 id 以 `ef/` 开头**，所以任何地方拿到一个 id 就知道该去哪个库（`game.dart` 的 `gameOfId`）。
 
 ### 4.2 建库
@@ -90,7 +90,7 @@ docs/                  文档（索引见 CLAUDE.md）
 
 ### 4.3 安装与更新（App）
 
-- `gamedata_installer.dart`：下载 Release 上的 `.db.gz`（断点续传、阶段显示、取消、45 秒连接超时、可手动放置 `.download.gz`）→ 校验 SHA → 解压到临时文件 → 校验 → 原子替换。**已安装的库在替换前永不修改。**
+- `gamedata_installer.dart`：下载 Release 上的 `.db.gz` 或 SQLite 行级增量补丁（`.patch.db.gz`，本地版本在最近 5 个连续补丁内且总补丁体积小于整包 70% 时按序下载合并，异常自动回退整包；支持断点续传、阶段显示、取消、45 秒连接超时、可手动放置 `.download.gz`）→ 校验 SHA → 在本地副本上解压/事务合并 → 校验完整性 → 原子替换。**已安装的库在替换前永不修改。**
 - 资产地址与 SHA 在构建 APK 时从 `tools/release_gamedata.env` 烘进去；`gamedata_channel.dart` 另外读 `gamedata-channel` Release 上的渠道文件（官方知识库也只放在那个 Release 上，更新时原地替换），所以新库不用等新 App。渠道在启动、回到前台、知识库页的检查按钮时读（上次没读到时进知识库页也读）；读渠道不让资料页的查询重跑，那些查询只看 `gameDataInstalledProvider`（装了什么库）。
 - 官方资产与本机更新过的库按游戏数据的新旧排先后（`GameDataInstallStatus.updateReason`）。
 - `update_startup.dart`：进 App 与回到前台时读一次渠道文件，有新的知识库或剧情美术包就弹窗（同一批文件一次运行只问一次，不自动下载）。
@@ -114,15 +114,16 @@ docs/                  文档（索引见 CLAUDE.md）
 
 | 明日方舟 | 终末地 |
 | --- | --- |
-| `main` 主线（每章一个集合）、`sidestory` / `ministory` / `branchline`、`activity`、`memory`（干员：档案、密录、模组、皮肤、信物、召唤物）、`roguelike` 集成战略、`sandbox` 生息演算；图鉴（敌人、物品、奖章…） | `ef/main` 主线任务（按章、进程分组）、`ef/discovery` / `ef/side` / `ef/activity` / `ef/other`（任务面板的分类，按地区分组）、`ef/world` 其他（地点交互、敌人通讯）、`ef/unused` 未实装任务、`ef/archive` 情报档案库、`ef/memory` 干员（档案、语音、角色纪事、Baker 话题、帝江号互动）、`ef/codex` 百科 |
+| `main` 主线（每章一个集合）、`sidestory`（含原“插曲”）/ `ministory`（与主线汇总在“故事档案”及曲谱关系图）、`activity`、`memory`（干员：档案、密录、模组、皮肤、信物、召唤物）、`roguelike` 集成战略、`sandbox` 生息演算；图鉴（敌人、物品、奖章…）；剧情美术（背景/CG 以故事封面双列展示） | `ef/main` 主线任务（按章、进程分组）、`ef/discovery` / `ef/side` / `ef/activity` / `ef/other`（任务面板的分类，按地区分组）、`ef/world` 其他（地点交互、敌人通讯）、`ef/unused` 未实装任务、`ef/archive` 情报档案库、`ef/memory` 干员（档案、语音、角色纪事、Baker 话题、帝江号互动）、`ef/codex` 百科 |
 
 - 阅读器（`features/ai/story_reader_page.dart`）：惰性列表从锚点双向建（任意长的故事打开不卡），记住位置与读过的次数，标题板下有进度条；点标题展开共用 `AppSlider`，拖动或点轨道按行跳转，松手保存并保留面板，滚动正文同步当前行。再点标题、点正文或按返回键收起；从问答出处打开时高亮所引的行。
-  明日方舟的说话人名字可以点开立绘卡片（这一句的确切差分，0.20，`PORTRAITS.md` §4）；装了剧情美术包时排出场景、CG 段与合成的特写，进度面板有当前画面，
-  画面和立绘都能在 `story_art_viewer.dart` 全屏看；故事集页有它的剧情美术入口（`collection_art_page.dart`，`PORTRAITS.md` §5）；工具按钮里的目录列出同一故事集的故事（`story_contents_sheet.dart`）。
+  长按正文进入多段摘录选取模式（`quote_selection.dart`），支持扩选、拖动上下手柄、边缘自动滚动、重叠/嵌套书签、批注与复制；非阅读器页面（年表、干员档案、语音、图鉴、故事集简介、补充资料、个人资料、终末地资料）通过 `evidence_source.dart` / `evidence_range.dart` 接入同一套书签系统。
+  明日方舟的说话人名字与上下文消歧后的下划线人名可以点开立绘卡片（`PORTRAITS.md` §4）；装了剧情美术包时排出场景、CG 段与合成的特写，进度面板有当前画面，
+  画面和立绘都能在 `story_art_viewer.dart` 全屏看（也可直接把背景或 CG 设为泰拉年表事件配图）；故事集页有它的剧情美术入口（`collection_art_page.dart`，`PORTRAITS.md` §5）；工具按钮里的目录列出同一故事集的故事（`story_contents_sheet.dart`）及本篇书签（`story_bookmarks_sheet.dart`）。
   终末地的篇里有种类分段线、折叠的段首梗概、步骤标题，“未定位的对话”默认收起（点标题展开）。
 - 排版：长文用阅读字体（`reading_text.dart`，设置里选：默认黑体，即内置的思源黑体子集，可选霞鹜文楷）；档案按段可折叠（`ProfileText` / `ProfileSliver`，按需构建，默认展开还是收起按设置）；语音用 `VoiceLines`；剧情开头的官方梗概默认折叠（`FoldSection`）。
 - 搜索（`library_search.dart`）：名字/代号 → 相近名字 → 正文提到；“按意思找剧情”是手动按钮。与问答无关。
-- 用户库（`core/userdata/`）：阅读历史、阅读进度、我的资料存在独立的库，只存引用字符串（`story:<id>` 等）加原文片段，知识库更新后按片段重新定位。**所以知识库的 id 必须稳定。**
+- 用户库（`core/userdata/`）：阅读历史、阅读进度、多段摘录书签与自定义收藏夹、泰拉年表自定义事件配图、我的资料存在独立的库（`arklores_user.db`），存引用字符串（`story:<id>` 等）加完整原文摘录与上下文快照，知识库更新后按片段重新定位，无法定位时保留并展示原文快照。**所以知识库的 id 必须稳定。**
 
 ## 6. 问答
 
