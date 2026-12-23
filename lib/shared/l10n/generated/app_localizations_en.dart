@@ -174,8 +174,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get bookmarksEmpty =>
-      'No bookmarks yet. Long-press any line in the reader to mark it.';
+  String get bookmarksEmpty => 'No bookmarks yet';
 
   @override
   String get bookmarksEmptyDesc => 'Save Wiki pages you want to revisit later.';
@@ -1664,6 +1663,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get collectionArtSpoilerGo => 'Continue';
 
   @override
+  String portraitSet(int n) {
+    return 'Set $n';
+  }
+
+  @override
+  String portraitTotalLines(int n) {
+    return '$n lines total';
+  }
+
+  @override
+  String portraitUsage(int stories, int lines) {
+    return '$stories stories · $lines lines';
+  }
+
+  @override
   String portraitOutfit(int n) {
     return 'Outfit $n';
   }
@@ -1780,6 +1794,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get bookmarksOtherSite => 'A removed site';
+
+  @override
+  String get graphDefaultMode => 'Default graph view';
+
+  @override
+  String get graphLandscape => 'Landscape graph';
+
+  @override
+  String get graphPortrait => 'Portrait list';
 
   @override
   String get settingsAppearance => 'Appearance';
@@ -2262,6 +2285,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String bookmarkAuthor(String name) {
+    return 'Note by $name';
+  }
+
+  @override
+  String get excerptEmpty => 'Long-press text to add a bookmark.';
+
+  @override
   String get bookmarksStoryEmpty =>
       'No bookmarks in this story. Long-press any line to add one.';
 
@@ -2305,6 +2336,44 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get bookmarkCopied => 'Copied';
+
+  @override
+  String get bookmarkFolders => 'Folders';
+
+  @override
+  String get bookmarkNewFolder => 'New folder';
+
+  @override
+  String get bookmarkFolderName => 'Folder name';
+
+  @override
+  String get bookmarkRenameFolder => 'Rename folder';
+
+  @override
+  String get bookmarkNoFolderNeeded => 'Leave unchecked to keep in All only';
+
+  @override
+  String get bookmarkSourceChanged =>
+      'The source changed. Showing your saved excerpt.';
+
+  @override
+  String get bookmarkDeleteFolder => 'Delete folder';
+
+  @override
+  String get bookmarkDeleteFolderConfirm =>
+      'Delete this folder? All bookmarks will be kept.';
+
+  @override
+  String get bookmarkVoices => 'Voice lines';
+
+  @override
+  String get bookmarkOtherStories => 'Other stories';
+
+  @override
+  String get bookmarkOther => 'Other sources';
+
+  @override
+  String get bookmarkLoadMore => 'Load more';
 
   @override
   String get bookmarkSearchHint => 'Search bookmarks, notes, or titles';

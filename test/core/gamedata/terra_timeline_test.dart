@@ -58,7 +58,8 @@ void main() {
   group('parseTerraTimeline', () {
     final events = parseTerraTimeline(_page);
 
-    test('takes the events under the headings, skips notes and the format '
+    test(
+        'takes the events under the headings, skips notes and the format '
         'table', () {
       expect(events.map((e) => e.content), [
         '甲国建立',
@@ -151,6 +152,64 @@ void main() {
       await deleteTempDir(dir);
     });
 
+    test('legacy art keys survive typos, inserts, reorder and reimport',
+        () async {
+      final db = await databaseFactoryFfi.openDatabase(path);
+      try {
+        final old = (await loadTerraTimeline(db))!.events;
+        final art = {old.first.id: 'chosen background'};
+        var page = _page;
+        for (final replacement in ['甲国建成', '甲国已建成', '甲国建成']) {
+          page = _page.replaceFirst('甲国建立', replacement);
+          final rows = parseTerraTimeline(page).reversed.toList();
+          rows.insert(
+              0,
+              ParsedTimelineEvent(
+                  era: old.first.era,
+                  content: '新增事件',
+                  parallel: false,
+                  sources: const [],),);
+          await writeTerraTimeline(db, rows);
+          final updated = (await loadTerraTimeline(db))!.events;
+          expect(art[updated.last.id], 'chosen background');
+          expect(updated.last.sources.single.storyId, 's/1-1_beg.txt');
+          expect(
+              updated.skip(1).map((e) => e.id), old.reversed.map((e) => e.id),);
+          final ids = updated.map((e) => e.id).toList();
+          await writeTerraTimeline(db, rows);
+          expect((await loadTerraTimeline(db))!.events.map((e) => e.id), ids);
+        }
+      } finally {
+        await db.close();
+      }
+    });
+
+    test(
+        'ambiguous edits, unrelated replacements and changed sources get fresh IDs',
+        () async {
+      final old = (await store.terraTimeline())!.events.first;
+      ParsedTimelineEvent row(String text, {bool keepSource = true}) =>
+          ParsedTimelineEvent(
+              era: old.era,
+              period: old.period,
+              heading: old.heading,
+              timeLabel: old.timeLabel,
+              parallel: old.parallel,
+              content: text,
+              sources: [
+                if (keepSource)
+                  for (final s in old.sources)
+                    ParsedTimelineSource(s.label, s.target),
+              ],);
+      for (final rows in [
+        [row('甲国建成'), row('甲国建国')],
+        [row('甲国建成', keepSource: false)],
+        [row('完全不同的事件')],
+      ]) {
+        expect(reconcileTimelineIds([old], rows), isNot(contains(old.id)));
+      }
+    });
+
     test('a source is tied to a story by code, name and before/after only',
         () async {
       final timeline = (await store.terraTimeline())!;
@@ -173,7 +232,8 @@ void main() {
       expect(record.content, contains('s/1-1_beg.txt'));
     });
 
-    test('the tool lists the periods, then events by name or year, and '
+    test(
+        'the tool lists the periods, then events by name or year, and '
         'registers what it shows', () async {
       final seen = SeenLines();
       final tool = TimelineTool(store, seen);
@@ -407,11 +467,13 @@ void main() {
         expect(dadi2?.id, '附录 泰拉纪年');
         expect(dadi2?.anchor, '历法与记年');
 
-        final url = r.resolve('追溯泰拉', 'https://www.bilibili.com/video/BV1rG411y7W3');
+        final url =
+            r.resolve('追溯泰拉', 'https://www.bilibili.com/video/BV1rG411y7W3');
         expect(url?.kind, TimelineLinkKind.url);
         expect(url?.id, 'https://www.bilibili.com/video/BV1rG411y7W3');
 
-        final wiki = r.resolve('ORACLE DATABASE：销钉', 'ORACLE_DATABASE/index/pv4');
+        final wiki =
+            r.resolve('ORACLE DATABASE：销钉', 'ORACLE_DATABASE/index/pv4');
         expect(wiki?.kind, TimelineLinkKind.wiki);
         expect(wiki?.id, 'ORACLE_DATABASE/index/pv4');
       } finally {
@@ -419,7 +481,8 @@ void main() {
       }
     });
 
-    test('writes extended columns, supports reverse queries, and reads legacy 5-col DBs',
+    test(
+        'writes extended columns, supports reverse queries, and reads legacy 5-col DBs',
         () async {
       final db = await databaseFactoryFfi.openDatabase(path);
       try {
@@ -435,7 +498,8 @@ void main() {
 * [https://www.bilibili.com/video/BV1rG411y7W3 追溯泰拉]}}
 |}
 ''';
-        await writeTerraTimeline(db, parseTerraTimeline(sample), revision: '99');
+        await writeTerraTimeline(db, parseTerraTimeline(sample),
+            revision: '99',);
         final loaded = (await loadTerraTimeline(db))!;
         final sources = loaded.events.single.sources;
         expect(sources[0].linkKind, TimelineLinkKind.entry);

@@ -173,7 +173,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get bookmarksEmpty => '还没有添加书签。阅读剧情时长按任意一行台词即可标记。';
+  String get bookmarksEmpty => '还没有书签';
 
   @override
   String get bookmarksEmptyDesc => '保存你想稍后回看的 Wiki 页面。';
@@ -1592,6 +1592,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get collectionArtSpoilerGo => '继续查看';
 
   @override
+  String portraitSet(int n) {
+    return '立绘组 $n';
+  }
+
+  @override
+  String portraitTotalLines(int n) {
+    return '共 $n 句';
+  }
+
+  @override
+  String portraitUsage(int stories, int lines) {
+    return '$stories 篇剧情 · $lines 句台词';
+  }
+
+  @override
   String portraitOutfit(int n) {
     return '服装 $n';
   }
@@ -1704,6 +1719,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get bookmarksOtherSite => '已删除的站点';
+
+  @override
+  String get graphDefaultMode => '图谱默认显示方式';
+
+  @override
+  String get graphLandscape => '横屏图谱';
+
+  @override
+  String get graphPortrait => '竖屏列表';
 
   @override
   String get settingsAppearance => '外观';
@@ -2169,6 +2193,14 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String bookmarkAuthor(String name) {
+    return '$name 批注';
+  }
+
+  @override
+  String get excerptEmpty => '长按正文即可添加书签';
+
+  @override
   String get bookmarksStoryEmpty => '本篇还没有书签。长按任意一行台词即可添加。';
 
   @override
@@ -2211,6 +2243,42 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get bookmarkCopied => '已复制';
+
+  @override
+  String get bookmarkFolders => '收藏夹';
+
+  @override
+  String get bookmarkNewFolder => '新建收藏夹';
+
+  @override
+  String get bookmarkFolderName => '收藏夹名称';
+
+  @override
+  String get bookmarkRenameFolder => '重命名收藏夹';
+
+  @override
+  String get bookmarkNoFolderNeeded => '不选收藏夹也会保存在「全部」';
+
+  @override
+  String get bookmarkSourceChanged => '原文已变动，以下为保存时的摘录';
+
+  @override
+  String get bookmarkDeleteFolder => '删除收藏夹';
+
+  @override
+  String get bookmarkDeleteFolderConfirm => '删除此收藏夹？其中的书签仍会保留。';
+
+  @override
+  String get bookmarkVoices => '语音';
+
+  @override
+  String get bookmarkOtherStories => '其他故事';
+
+  @override
+  String get bookmarkOther => '其他资料';
+
+  @override
+  String get bookmarkLoadMore => '加载更多';
 
   @override
   String get bookmarkSearchHint => '搜索书签内容、批注或篇名';

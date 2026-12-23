@@ -18,6 +18,7 @@ import '../../shared/widgets/search_marks.dart';
 import '../../shared/widgets/smooth_page_route.dart';
 import '../ai/story_labels_provider.dart';
 import '../ai/story_reader_page.dart';
+import 'evidence_source.dart';
 import 'reading_text.dart' show readingStyle;
 
 /// Opens a story in the reader. [resume] continues where the reader left
@@ -415,7 +416,8 @@ class StoryRow extends ConsumerWidget {
 /// `##` headings are headings, every line of the source its own line. The
 /// game's rich-text tags are removed first.
 class MarkdownText extends ConsumerWidget {
-  const MarkdownText(this.text, {super.key});
+  const MarkdownText(this.text, {super.key, this.source});
+  final EvidenceSource? source;
 
   final String text;
 
@@ -427,24 +429,56 @@ class MarkdownText extends ConsumerWidget {
             .split('\n')
             .map((l) => l.trimRight())
             .join('  \n');
-    return MarkdownBody(
-      data: cleaned,
-      selectable: true,
-      styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-        p: readingStyle(theme, size: 16),
-        h1: theme.heading(19),
-        h2: theme.heading(16).copyWith(height: 2.2),
-        h3: theme.heading(15),
-        strong: readingStyle(theme, size: 16).copyWith(
-          color: theme.textPrimary,
-          fontWeight: FontWeight.w700,
-        ),
-        listBullet: theme.bodyFont.copyWith(color: theme.textPrimary),
-        horizontalRuleDecoration: BoxDecoration(
-          border: Border(top: BorderSide(color: theme.divider)),
-        ),
-      ),
-    );
+    Widget body(String data) => MarkdownBody(
+          data: data,
+          selectable: source == null,
+          styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+            p: readingStyle(theme, size: 16),
+            h1: theme.heading(19),
+            h2: theme.heading(16).copyWith(height: 2.2),
+            h3: theme.heading(15),
+            strong: readingStyle(theme, size: 16).copyWith(
+              color: theme.textPrimary,
+              fontWeight: FontWeight.w700,
+            ),
+            listBullet: theme.bodyFont.copyWith(color: theme.textPrimary),
+            horizontalRuleDecoration: BoxDecoration(
+              border: Border(top: BorderSide(color: theme.divider)),
+            ),
+          ),
+        );
+    final src = source;
+    if (src == null) return body(cleaned);
+    // Keep lists, tables and fenced blocks together as markdown units.
+    final rows = <String>[];
+    final pending = <String>[];
+    bool fenced = false;
+    void flush() {
+      if (pending.isNotEmpty) rows.add(pending.join('  \n').trim());
+      pending.clear();
+    }
+
+    for (final raw in cleaned.split('\n')) {
+      final line = raw.trimRight();
+      if (line.trimLeft().startsWith('```')) fenced = !fenced;
+      if (line.isEmpty && !fenced) {
+        flush();
+        continue;
+      }
+      if (!fenced && !RegExp(r'^\s*(?:[-*+|>]|\d+\.)').hasMatch(line)) flush();
+      pending.add(line);
+    }
+    flush();
+    return src.wrap(
+        rows,
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final (i, row) in rows.indexed)
+            EvidenceRow(
+                index: i,
+                child: Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: body(row),),),
+        ],),);
   }
 }
 
@@ -452,7 +486,8 @@ class MarkdownText extends ConsumerWidget {
 /// is a list (option, the text after choosing it, the options that follow;
 /// see `eventOutline`) shown as folding rows, one level inside the other.
 class EventText extends ConsumerWidget {
-  const EventText(this.text, {super.key});
+  const EventText(this.text, {super.key, this.source});
+  final EvidenceSource? source;
 
   final String text;
 
@@ -473,7 +508,7 @@ class EventText extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final s in sections)
+        for (final (index, s) in sections.indexed)
           if (s.heading == optionsHeading) ...[
             Padding(
               padding: const EdgeInsets.only(top: 6, bottom: 2),
@@ -482,14 +517,17 @@ class EventText extends ConsumerWidget {
                 style: theme.heading(16).copyWith(height: 2.2),
               ),
             ),
-            for (final n in parseEventOptions(s.lines))
-              _OptionNode(n, theme: theme),
+            for (final (number, n) in parseEventOptions(s.lines).indexed)
+              _OptionNode(n,
+                  theme: theme,
+                  source: source?.part('$optionsHeading ${number + 1}'),),
           ] else
             MarkdownText(
               [
                 if (s.heading != null) '## ${s.heading}',
                 ...s.lines,
               ].join('\n'),
+              source: source?.part(s.heading ?? '#$index'),
             ),
       ],
     );
@@ -531,7 +569,8 @@ List<EventOption> parseEventOptions(List<String> lines) {
 }
 
 class _OptionNode extends StatelessWidget {
-  const _OptionNode(this.node, {required this.theme});
+  const _OptionNode(this.node, {required this.theme, this.source});
+  final EvidenceSource? source;
 
   final EventOption node;
   final AppThemeTokens theme;
@@ -552,27 +591,32 @@ class _OptionNode extends StatelessWidget {
           ),
       ],
     );
+    final label =
+        source?.unit([title, if (said != null) said].join(' · '), heading) ??
+            heading;
     if (node.body.isEmpty && node.children.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-        child: heading,
+        child: label,
       );
     }
     return FoldTile(
       key: ValueKey('event-option-${node.depth}-${node.title}'),
       padding: const EdgeInsets.symmetric(horizontal: 16),
       childrenPadding: const EdgeInsets.only(left: 14),
-      title: heading,
+      initiallyOpen: EvidenceTarget.of(context) != null,
+      title: label,
       children: [
         if (node.body.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: SelectableText(
+            child: MarkdownText(
               node.body.join('\n'),
-              style: readingStyle(theme, size: 15),
+              source: source?.part(''),
             ),
           ),
-        for (final c in node.children) _OptionNode(c, theme: theme),
+        for (final (index, c) in node.children.indexed)
+          _OptionNode(c, theme: theme, source: source?.part('${index + 1}')),
       ],
     );
   }

@@ -4,6 +4,45 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('world painting and hit testing extend past the first screen',
+      (tester) async {
+    final camera = HexGraphCameraController();
+    addTearDown(camera.dispose);
+    var hits = 0;
+    const world = Size(6000, 1000);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HexGraphViewport(
+            camera: camera,
+            worldSize: world,
+            hexRadius: 18,
+            hexOrigin: Offset.zero,
+            worldPainter: const _EmptyPainter(),
+            itemBounds: const [Rect.fromLTWH(5100, 780, 80, 80)],
+            itemBuilder: (_, i) => GestureDetector(
+              onTap: () => hits++,
+              child: const SizedBox.square(
+                  dimension: 80, child: ColoredBox(color: Colors.black),),
+            ),
+          ),
+        ),
+      ),
+    );
+    camera.jumpTo(const Offset(5140, 820), const Size(800, 600), scale: 1.5);
+    await tester.pump();
+    await tester.tapAt(const Offset(400, 300));
+    expect(hits, 1);
+    expect(
+      tester.getSize(
+        find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is _EmptyPainter,
+        ),
+      ),
+      world,
+    );
+  });
+
   testWidgets('tapping blank canvas toggles CornerHudOverlay visibility',
       (tester) async {
     tester.view.physicalSize = const Size(915, 412);
@@ -114,7 +153,8 @@ void main() {
             itemBounds: bounds,
             itemBuilder: (_, index) {
               builtCount++;
-              return SizedBox(key: ValueKey('node-$index'), width: 80, height: 90);
+              return SizedBox(
+                  key: ValueKey('node-$index'), width: 80, height: 90,);
             },
           ),
         ),
@@ -126,7 +166,8 @@ void main() {
     expect(builtCount, lessThan(30));
   });
 
-  test('clampTranslation with extraRightPad allows rightmost node clear of 368px drawer',
+  test(
+      'clampTranslation with extraRightPad allows rightmost node clear of 368px drawer',
       () {
     const viewport = Size(915, 412);
     const world = Size(1200, 412);
@@ -142,7 +183,8 @@ void main() {
     expect(clamped.dx + 1120, lessThanOrEqualTo(viewport.width - 368));
   });
 
-  testWidgets('reduced motion completes camera, HUD, and drawer transitions immediately',
+  testWidgets(
+      'reduced motion completes camera, HUD, and drawer transitions immediately',
       (tester) async {
     tester.view.physicalSize = const Size(915, 412);
     tester.view.devicePixelRatio = 1.0;
@@ -196,7 +238,8 @@ void main() {
     await tester.pump();
 
     expect(find.text('Drawer Body'), findsOneWidget);
-    expect(camera.worldToScreen(const Offset(500, 200)).dx, closeTo(915 * 0.30, 1.0));
+    expect(camera.worldToScreen(const Offset(500, 200)).dx,
+        closeTo(915 * 0.30, 1.0),);
   });
 }
 
@@ -225,6 +268,5 @@ class _TickerHostState extends State<_TickerHost>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      widget.child ?? const SizedBox.expand();
+  Widget build(BuildContext context) => widget.child ?? const SizedBox.expand();
 }

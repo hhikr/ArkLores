@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:arklores/core/library/library_provider.dart';
 import 'package:arklores/core/library/library_queries.dart';
+import 'package:arklores/features/library/hex_graph/hex_graph_viewport.dart';
 import 'package:arklores/features/library/story_archives_page.dart';
 import 'package:arklores/features/library/storyline_detail_page.dart';
 import 'package:arklores/main.dart' show buildAppTheme;
@@ -19,6 +20,7 @@ import 'library_ui_test.dart' as fixtures;
 Future<void> _loadRealFonts() async {
   if (shotDir == null) return;
   for (final entry in const {
+    'Roboto': 'assets/fonts/NotoSansSC.ttf',
     'Saira': 'assets/fonts/Saira.ttf',
     'NotoSansSC': 'assets/fonts/NotoSansSC.ttf',
   }.entries) {
@@ -183,7 +185,7 @@ void main() {
 
   testWidgets(
       'StoryArchivesPage shows search, Movements, Categories, and flat list; '
-      'Movements opens 2-level Storyline view', (tester) async {
+      'Movements shows story rows without drilling down', (tester) async {
     await tester.runAsync(_loadRealFonts);
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
     tester.view.devicePixelRatio = 2.0;
@@ -205,17 +207,32 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('archives-movements')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('storylines-macro-viewport')), findsOneWidget);
+    expect(find.byKey(const ValueKey('storylines-map')), findsOneWidget);
     expect(find.text('方舟'), findsAtLeastNWidgets(1));
 
-    // Drill into continuous storyline "方舟" micro hex graph
-    await tester.tap(find.byKey(const ValueKey('storyline-macro-ssLine_1')));
+    expect(find.text('生于黑夜'), findsOneWidget);
+    final map = tester.widget<HexGraphViewport>(
+      find.byKey(const ValueKey('storylines-map')),
+    );
+    final previous = map.camera.translation;
+    final zoom = map.camera.scale;
+    map.camera.jumpTo(Offset.zero, const Size(800, 400), scale: 0.35);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('storylines-micro-viewport-ssLine_1')), findsOneWidget);
-    expect(find.text('生于黑夜'), findsAtLeastNWidgets(1));
+    expect(map.camera.translation.dx, 0);
+    map.camera.setTransform(translation: const Offset(140, 0), scale: 0.35);
+    expect(map.camera.translation.dx, 0);
+    map.camera.setTransform(translation: previous, scale: zoom);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('story-row-ssLine_1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('storylines-map')), findsOneWidget);
 
-    // Switch to portrait fallback list and verify 2-level portrait view
+    // Keep the active storyline on rotation. Back returns to the full list.
     await tester.tap(find.byTooltip('切换竖屏列表'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('storyline-detail-list')), findsOneWidget);
+    expect(find.byTooltip('切换横屏图谱'), findsOneWidget);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('storyline-group-list')), findsOneWidget);
     expect(find.text('方舟'), findsOneWidget);

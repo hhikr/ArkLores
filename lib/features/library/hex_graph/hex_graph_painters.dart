@@ -20,6 +20,7 @@ class MacroClusterSpec {
     required this.strokeColor,
     required this.fillColor,
     required this.watermark,
+    this.watermarkCenter,
     required this.labelPos,
     this.badgeText = '*UPDATED',
     this.isHighlighted = false,
@@ -37,6 +38,7 @@ class MacroClusterSpec {
   final Color strokeColor;
   final Color fillColor;
   final String watermark;
+  final Offset? watermarkCenter;
   final Offset labelPos;
   final String badgeText;
   final bool isHighlighted;
@@ -127,7 +129,7 @@ class MicroNodeSpec {
     if (isBranchPortal) {
       return Rect.fromCenter(center: pos, width: 128, height: 48);
     }
-    final stripWidth = title.length >= 6 ? 102.0 : 74.0;
+    const stripWidth = 102.0;
     return Rect.fromLTWH(
       pos.dx - stripWidth / 2,
       pos.dy - 41,
@@ -179,12 +181,16 @@ class HexMicroGraphData {
 
 class HexDotPaperBackdrop extends CustomPainter {
   const HexDotPaperBackdrop({
+    required this.scale,
     required this.radius,
     required this.origin,
   });
 
   final double radius;
   final Offset origin;
+  final double scale;
+
+  double get dotOpacity => ((scale - 2.0) / 0.5).clamp(0.0, 1.0);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -200,39 +206,37 @@ class HexDotPaperBackdrop extends CustomPainter {
     );
     canvas.drawRect(Offset.zero & size, Paint()..shader = bgShader);
 
-    final graph = HexVertexGraph(
-      radius: radius,
-      origin: origin,
-      bounds: size,
-    );
+    if (dotOpacity == 0) return;
+
+    // Two horizontal tips per cell cover every vertex once. Avoid building
+    // the routing graph for the moving backdrop on every gesture frame.
+    final dx = radius * 1.5;
+    final dy = radius * math.sqrt(3);
     final darkDot = Paint()
-      ..color = const Color(0xFF141518).withValues(alpha: 0.24)
+      ..color = const Color(0xFF141518).withValues(alpha: 0.24 * dotOpacity)
       ..style = PaintingStyle.fill;
     final lightHighlight = Paint()
-      ..color = const Color(0xFFFFFFFF).withValues(alpha: 0.20)
+      ..color = const Color(0xFFFFFFFF).withValues(alpha: 0.20 * dotOpacity)
       ..style = PaintingStyle.fill;
 
-    for (final p in graph.positions.values) {
-      if (p.dx < -4 ||
-          p.dx > size.width + 4 ||
-          p.dy < -4 ||
-          p.dy > size.height + 4) {
-        continue;
+    for (var col = ((-origin.dx - radius) / dx).floor();
+        col <= ((size.width - origin.dx + radius) / dx).ceil();
+        col++) {
+      final x = origin.dx + col * dx;
+      final y0 = (origin.dy + (col.isOdd ? dy / 2 : 0)) % dy;
+      for (var y = y0 - dy; y < size.height + 2; y += dy) {
+        for (final px in [x - radius, x + radius]) {
+          canvas.drawRect(Rect.fromLTWH(px - 1, y - 1, 2, 2), darkDot);
+          canvas.drawRect(Rect.fromLTWH(px - 1, y - 1, 1, 1), lightHighlight);
+        }
       }
-      canvas.drawRect(
-        Rect.fromCenter(center: p, width: 2.0, height: 2.0),
-        darkDot,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(p.dx - 1.0, p.dy - 1.0, 1.0, 1.0),
-        lightHighlight,
-      );
     }
   }
 
   @override
   bool shouldRepaint(covariant HexDotPaperBackdrop oldDelegate) =>
-      oldDelegate.radius != radius || oldDelegate.origin != origin;
+      oldDelegate.dotOpacity != dotOpacity ||
+      (dotOpacity > 0 && (oldDelegate.radius != radius || oldDelegate.origin != origin));
 }
 
 // ─── Macro Fused Hex Clusters & Strict Center-Exit Edge Painter ──────────────
@@ -252,30 +256,16 @@ class MacroCenterLinkedHexPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final graph = HexVertexGraph(
-      radius: radius,
-      origin: origin,
-      bounds: size,
-    );
-    final clusterMap = {for (final c in clusters) c.id: c};
-    final clusterCenters = <String, Offset>{};
-    final interiorVerts = <String>{};
-    final allClusterVerts = <String>{};
-    final allClusterEdges = <String>{};
-
-    for (final c in clusters) {
-      clusterCenters[c.id] = hexClusterCenter(c.cells, radius, origin);
-      interiorVerts.addAll(graph.interiorVerticesOf(c.cells));
-      allClusterVerts.addAll(graph.allVerticesOf(c.cells));
-      allClusterEdges.addAll(graph.allClusterEdgesOf(c.cells));
-    }
-
+    final clusterCenters = {
+      for (final c in clusters) c.id: hexClusterCenter(c.cells, radius, origin),
+    };
     for (final c in clusters) {
       final alphaScale = c.isDimmed ? 0.38 : 1.0;
       final cellSet = c.cells.toSet();
       final fillPath = Path();
       for (final h in c.cells) {
-        fillPath.addPolygon(hexVertices(hexCenter(h, radius, origin), radius), true);
+        fillPath.addPolygon(
+            hexVertices(hexCenter(h, radius, origin), radius), true,);
       }
       canvas.drawPath(
         fillPath,
@@ -310,7 +300,7 @@ class MacroCenterLinkedHexPainter extends CustomPainter {
           );
         }
       }
-      final center = clusterCenters[c.id]!;
+      final center = c.watermarkCenter ?? clusterCenters[c.id]!.translate(0, -6);
       final wmPainter = TextPainter(
         text: TextSpan(
           text: c.watermark,
@@ -326,7 +316,7 @@ class MacroCenterLinkedHexPainter extends CustomPainter {
       )..layout();
       wmPainter.paint(
         canvas,
-        center - Offset(wmPainter.width / 2, wmPainter.height / 2 + 6),
+        center - Offset(wmPainter.width / 2, wmPainter.height / 2),
       );
       canvas.restore();
 
@@ -350,6 +340,33 @@ class MacroCenterLinkedHexPainter extends CustomPainter {
       }
     }
 
+    // Pinned storyline clusters have no edges to route.
+    if (edges.isEmpty) return;
+    final graph = HexVertexGraph(
+      radius: radius,
+      origin: origin,
+      bounds: size,
+    );
+    final clusterMap = {for (final c in clusters) c.id: c};
+    final interiorVerts = <String>{};
+    final allClusterVerts = <String>{};
+    final allClusterEdges = <String>{};
+
+    for (final c in clusters) {
+      interiorVerts.addAll(graph.interiorVerticesOf(c.cells));
+      allClusterVerts.addAll(graph.allVerticesOf(c.cells));
+      allClusterEdges.addAll(graph.allClusterEdgesOf(c.cells));
+    }
+
+    // Keep routes clear of the names, including text extending beyond small clusters.
+    for (final c in clusters) {
+      final label = (c.labelPos &
+              Size(c.largeLabel ? 120 : (c.compactLabel ? 96 : 106), 54))
+          .inflate(3);
+      for (final entry in graph.positions.entries) {
+        if (label.contains(entry.value)) allClusterVerts.add(entry.key);
+      }
+    }
     for (final e in edges) {
       final ca = clusterMap[e.fromCluster];
       final cb = clusterMap[e.toCluster];
@@ -377,7 +394,7 @@ class MacroCenterLinkedHexPainter extends CustomPainter {
       final color = e.dimmed
           ? baseColor.withValues(alpha: baseColor.a * 0.38)
           : baseColor;
-      final w = e.active ? 1.85 : 1.4;
+      final w = e.active ? 2.5 : 1.4;
 
       if (e.dashed) {
         drawDashedPolyline(
@@ -405,7 +422,7 @@ class MacroCenterLinkedHexPainter extends CustomPainter {
           pts,
           e.bidirectional ? 0.62 : 0.54,
           color,
-          size: 4.8,
+          size: e.active ? 7.0 : 4.8,
           strokeWidth: w,
         );
         if (e.bidirectional) {
@@ -414,7 +431,7 @@ class MacroCenterLinkedHexPainter extends CustomPainter {
             pts,
             0.38,
             color,
-            size: 4.8,
+            size: e.active ? 7.0 : 4.8,
             strokeWidth: w,
             reversed: true,
           );
@@ -471,7 +488,7 @@ class CrossEdgeNameplate extends StatelessWidget {
     final width = large ? 120.0 : (compact ? 96.0 : 106.0);
     final barTop = large ? 12.0 : 10.0;
     final content = AnimatedOpacity(
-      opacity: dimmed ? 0.38 : 1.0,
+      opacity: dimmed ? 0.68 : 1.0,
       duration: Motion.of(context, Motion.row),
       curve: Motion.ease,
       child: ConstrainedBox(
@@ -657,9 +674,12 @@ class MicroStrictHexEdgePainter extends CustomPainter {
       final linePaint = Paint()
         ..color = p.accent.withValues(alpha: 0.68)
         ..strokeWidth = 1.3;
-      canvas.drawLine(Offset(p.left, bracketY), Offset(p.right, bracketY), linePaint);
-      canvas.drawLine(Offset(p.left, bracketY), Offset(p.left, bracketY + 7), linePaint);
-      canvas.drawLine(Offset(p.right, bracketY), Offset(p.right, bracketY + 7), linePaint);
+      canvas.drawLine(
+          Offset(p.left, bracketY), Offset(p.right, bracketY), linePaint,);
+      canvas.drawLine(
+          Offset(p.left, bracketY), Offset(p.left, bracketY + 7), linePaint,);
+      canvas.drawLine(
+          Offset(p.right, bracketY), Offset(p.right, bracketY + 7), linePaint,);
 
       final tp = TextPainter(
         text: TextSpan(
@@ -672,7 +692,9 @@ class MicroStrictHexEdgePainter extends CustomPainter {
           ),
         ),
         textDirection: TextDirection.ltr,
-      )..layout();
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: math.max(1, p.right - p.left - 14));
       final pill = Rect.fromLTWH(p.left, bracketY - 20, tp.width + 14, 19);
       canvas.drawRect(pill, Paint()..color = const Color(0xFF141518));
       canvas.drawRect(
@@ -773,6 +795,8 @@ class CompactSquareNodeTile extends StatelessWidget {
     required this.spec,
     this.imageProvider,
     this.isPortrait = true,
+    this.reserveBadgeSpace = true,
+    this.artwork,
     this.accentColor = const Color(0xFF0BA0D0),
     this.onTap,
   });
@@ -780,6 +804,8 @@ class CompactSquareNodeTile extends StatelessWidget {
   final MicroNodeSpec spec;
   final ImageProvider? imageProvider;
   final bool isPortrait;
+  final bool reserveBadgeSpace;
+  final Widget? artwork;
   final Color accentColor;
   final VoidCallback? onTap;
 
@@ -787,7 +813,9 @@ class CompactSquareNodeTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final child = spec.isBranchPortal
         ? _buildBranchPortal()
-        : _buildPortraitTile(context);
+        : imageProvider == null && artwork == null
+            ? _textTile()
+            : _buildPortraitTile(context);
     if (onTap == null) return child;
     return PressBuilder(
       builder: (_, pressed) => GestureDetector(
@@ -875,7 +903,7 @@ class CompactSquareNodeTile extends StatelessWidget {
 
   Widget _buildPortraitTile(BuildContext context) {
     const boxSize = 54.0;
-    final stripWidth = spec.title.length >= 6 ? 102.0 : 74.0;
+    const stripWidth = 102.0;
     const stripHeight = 20.0;
     final opacity = spec.highlighted ? 1.0 : 0.44;
     final dur = Motion.of(context, const Duration(milliseconds: 120));
@@ -886,7 +914,7 @@ class CompactSquareNodeTile extends StatelessWidget {
       curve: Motion.ease,
       child: SizedBox(
         width: stripWidth,
-        height: boxSize + stripHeight + 16,
+        height: boxSize + stripHeight + (reserveBadgeSpace ? 16 : 0),
         child: Stack(
           clipBehavior: Clip.none,
           alignment: Alignment.topCenter,
@@ -914,7 +942,7 @@ class CompactSquareNodeTile extends StatelessWidget {
                 ),
               ),
             Positioned(
-              top: 14,
+              top: reserveBadgeSpace ? 14 : 0,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -937,15 +965,18 @@ class CompactSquareNodeTile extends StatelessWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (imageProvider != null && !spec.isMystery)
+                        if (artwork != null) artwork! else if (imageProvider != null)
                           ClipRect(
                             child: Transform.scale(
                               scale: isPortrait ? 1.75 : 1.0,
                               alignment: const Alignment(0, -0.58),
                               child: Image(
-                                image: imageProvider!,
+                                image: ResizeImage.resizeIfNeeded(
+                                    256, null, imageProvider!,),
                                 fit: BoxFit.cover,
-                                alignment: Alignment.topCenter,
+                                alignment: reserveBadgeSpace
+                                    ? Alignment.topCenter
+                                    : Alignment.center,
                                 filterQuality: FilterQuality.medium,
                                 errorBuilder: (_, __, ___) => _placeholder(),
                               ),
@@ -957,6 +988,7 @@ class CompactSquareNodeTile extends StatelessWidget {
                           left: 0,
                           top: 0,
                           child: Container(
+                            constraints: const BoxConstraints(maxWidth: 50),
                             color:
                                 const Color(0xFF141518).withValues(alpha: 0.88),
                             padding: const EdgeInsets.symmetric(
@@ -974,14 +1006,18 @@ class CompactSquareNodeTile extends StatelessWidget {
                                       : const Color(0xFFF8D439),
                                 ),
                                 const SizedBox(width: 2),
-                                Text(
-                                  spec.code,
-                                  style: sairaStyle(
-                                    size: 12,
-                                    weight: 700,
-                                    width: 72,
-                                    color: const Color(0xFFFFFFFF),
-                                    height: 1.0,
+                                Flexible(
+                                  child: Text(
+                                    spec.code,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: sairaStyle(
+                                      size: 12,
+                                      weight: 700,
+                                      width: 72,
+                                      color: const Color(0xFFFFFFFF),
+                                      height: 1.0,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1025,15 +1061,80 @@ class CompactSquareNodeTile extends StatelessWidget {
     );
   }
 
-  Widget _placeholder() => Center(
-        child: Text(
-          spec.isMystery ? '???' : '//',
-          style: sairaStyle(
-            size: 16,
-            weight: 900,
-            color: spec.isMystery
-                ? const Color(0xFF1F2227)
-                : const Color(0xFF5A6270),
+  Widget _placeholder() => const Icon(
+        Icons.article_sharp,
+        color: Colors.white70,
+        size: 20,
+      );
+
+  Widget _textTile() => SizedBox(
+        width: spec.cardBounds.width,
+        height: spec.cardBounds.height,
+        child: Center(
+          child: Opacity(
+            opacity: spec.highlighted ? 1 : 0.44,
+            child: Container(
+              width: spec.cardBounds.width,
+              height: reserveBadgeSpace ? 68 : 74,
+              padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
+              decoration: BoxDecoration(
+                color: spec.selected
+                    ? const Color(0xFF064F68)
+                    : const Color(0xFF1B2027),
+                border: Border(
+                  left: BorderSide(
+                    width: 3,
+                    color: spec.selected
+                        ? accentColor
+                        : spec.isMystery
+                            ? const Color(0xFFB6A2D0)
+                            : const Color(0xFF8ACADB),
+                  ),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        spec.isMystery
+                            ? Icons.alt_route_sharp
+                            : Icons.article_sharp,
+                        size: 13,
+                        color: const Color(0xFF9BD6EC),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          spec.code,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: sairaStyle(
+                              size: 12,
+                              weight: 700,
+                              height: 1,
+                              color: const Color(0xFF9BD6EC),),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Expanded(
+                    child: Text(
+                      spec.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: sairaStyle(
+                          size: 13,
+                          weight: 700,
+                          height: 1.25,
+                          color: Colors.white,),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       );
@@ -1069,8 +1170,9 @@ class BoundaryPortalPlate extends StatelessWidget {
               const SizedBox(width: 5),
             ],
             Column(
-              crossAxisAlignment:
-                  alignRight ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              crossAxisAlignment: alignRight
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(

@@ -1,19 +1,23 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/materials/material_document.dart';
 import '../../core/materials/material_provider.dart';
+import '../../core/userdata/library_ref.dart';
 import '../../shared/l10n/l10n.dart';
 import '../../shared/providers/theme_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/ef_widgets.dart';
 import '../../shared/widgets/page_frame.dart';
 import '../../shared/widgets/smooth_page_route.dart';
+import 'evidence_source.dart';
 import 'library_widgets.dart';
 import 'my_materials.dart';
 import 'reading_text.dart';
@@ -333,50 +337,56 @@ class MaterialReaderPage extends ConsumerWidget {
           final target = start.clamp(0, d.blocks.length);
           final center = ValueKey('$pageId:$target');
           final theme = ref.watch(themeProvider);
+          final source = EvidenceSource(
+              LibraryRef.record('material/$pageId'), d.title, 'material',);
+          final rows = [for (final b in d.blocks) b.text];
           Widget block(int i) {
             final b = d.blocks[i];
             final cited = end != null && i >= start && i <= end!;
             // The gap between paragraphs is inside the marked box, so the
             // rail of a cited run is one unbroken line.
-            return Padding(
-              key: ValueKey('material-P$i'),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Container(
-                padding: EdgeInsets.fromLTRB(
-                  cited ? 10 - traceRailWidth : 10,
-                  20,
-                  10,
-                  20,
-                ),
-                decoration: BoxDecoration(
-                  border: cited
-                      ? Border(
-                          left: BorderSide(
-                            color: theme.trace,
-                            width: traceRailWidth,
-                          ),
-                        )
-                      : null,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'P${i + 1} / ${b.kind}${b.author.isEmpty ? '' : ' / ${b.author}'}',
-                      style: theme.field(),
-                    ),
-                    const SizedBox(height: 8),
-                    MarkdownBody(
-                      data: b.text,
-                      selectable: true,
-                      styleSheet: MarkdownStyleSheet(
-                        p: readingStyle(theme),
-                        h1: theme.heading(26),
-                        h2: theme.heading(22),
-                        h3: theme.heading(19),
+            return EvidenceRow(
+              index: i,
+              child: Padding(
+                key: ValueKey('material-P$i'),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Container(
+                  padding: EdgeInsets.fromLTRB(
+                    cited ? 10 - traceRailWidth : 10,
+                    20,
+                    10,
+                    20,
+                  ),
+                  decoration: BoxDecoration(
+                    border: cited
+                        ? Border(
+                            left: BorderSide(
+                              color: theme.trace,
+                              width: traceRailWidth,
+                            ),
+                          )
+                        : null,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'P${i + 1} / ${b.kind}${b.author.isEmpty ? '' : ' / ${b.author}'}',
+                        style: theme.field(),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 8),
+                      MarkdownBody(
+                        data: b.text,
+                        selectable: false,
+                        styleSheet: MarkdownStyleSheet(
+                          p: readingStyle(theme),
+                          h1: theme.heading(26),
+                          h2: theme.heading(22),
+                          h3: theme.heading(19),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -387,57 +397,64 @@ class MaterialReaderPage extends ConsumerWidget {
           // source chapter ([showFullChapter]).
           if (_included(d) && !showFullChapter) {
             final last = math.min(end ?? start, d.blocks.length - 1);
-            return ListView(
-              padding: pagePadding(
-                context,
-                const EdgeInsets.fromLTRB(0, 16, 0, 24),
-              ),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(26, 0, 26, 4),
-                  child: Text(
-                    context.t.materialsCitedOnly,
-                    style: theme.text(13.5, color: theme.textSecondary),
-                  ),
+            return source.wrap(
+              rows,
+              ListView(
+                padding: pagePadding(
+                  context,
+                  const EdgeInsets.fromLTRB(0, 16, 0, 24),
                 ),
-                for (var i = target; i <= last; i++) block(i),
-              ],
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(26, 0, 26, 4),
+                    child: Text(
+                      context.t.materialsCitedOnly,
+                      style: theme.text(13.5, color: theme.textSecondary),
+                    ),
+                  ),
+                  for (var i = target; i <= last; i++) block(i),
+                ],
+              ),
             );
           }
           // The paragraph asked for starts just under the top bar, not
           // behind it.
-          return LayoutBuilder(
-            builder: (context, box) => CustomScrollView(
-              center: center,
-              anchor: box.maxHeight <= 0
-                  ? 0
-                  : (pagePadding(context, EdgeInsets.zero).top / box.maxHeight)
-                      .clamp(0.0, 0.5),
-              slivers: [
-                SliverPadding(
-                  padding: EdgeInsets.only(
-                    top: pagePadding(context, EdgeInsets.zero).top,
-                  ),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (_, i) => block(target - i - 1),
-                      childCount: target,
+          return source.wrap(
+            rows,
+            LayoutBuilder(
+              builder: (context, box) => CustomScrollView(
+                center: center,
+                anchor: box.maxHeight <= 0
+                    ? 0
+                    : (pagePadding(context, EdgeInsets.zero).top /
+                            box.maxHeight)
+                        .clamp(0.0, 0.5),
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.only(
+                      top: pagePadding(context, EdgeInsets.zero).top,
+                    ),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (_, i) => block(target - i - 1),
+                        childCount: target,
+                      ),
                     ),
                   ),
-                ),
-                SliverList(
-                  key: center,
-                  delegate: SliverChildBuilderDelegate(
-                    (_, i) => block(target + i),
-                    childCount: d.blocks.length - target,
+                  SliverList(
+                    key: center,
+                    delegate: SliverChildBuilderDelegate(
+                      (_, i) => block(target + i),
+                      childCount: d.blocks.length - target,
+                    ),
                   ),
-                ),
-                SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: pagePadding(context, EdgeInsets.zero).bottom + 24,
+                  SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: pagePadding(context, EdgeInsets.zero).bottom + 24,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         },
@@ -481,7 +498,9 @@ class _MaterialPolicyPageState extends ConsumerState<MaterialPolicyPage> {
       _kind.text = s.kind;
       _policy.text = s.policy;
     } catch (_) {
-      if (mounted) setState(() => _error = context.t.materialsPolicyPresetFailed);
+      if (mounted) {
+        setState(() => _error = context.t.materialsPolicyPresetFailed);
+      }
     }
   }
 
@@ -541,7 +560,8 @@ class _MaterialPolicyPageState extends ConsumerState<MaterialPolicyPage> {
             const SizedBox(height: 16),
             TextField(
               controller: _kind,
-              decoration: InputDecoration(labelText: context.t.materialsPolicyKind),
+              decoration:
+                  InputDecoration(labelText: context.t.materialsPolicyKind),
             ),
             const SizedBox(height: 16),
             TextField(

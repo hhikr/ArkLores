@@ -96,10 +96,10 @@ void main() {
     }
   });
 
-  test('micro timeline layout handles dense 18-event bucket without overlap or vertical towers',
+  test('micro timeline layout handles dense 191-event bucket without overlap or vertical towers',
       () {
     final events = <TimelineEvent>[
-      for (var i = 0; i < 18; i++)
+      for (var i = 0; i < 191; i++)
         TimelineEvent(
           id: 'timeline/u$i',
           sort: i,
@@ -150,6 +150,9 @@ void main() {
 
     final micro = buildTimelineMicroLayout('1097 年', events);
     expect(micro.nodes.length, events.length);
+    for (final node in micro.nodes) {
+      expect(node.cardBounds.bottom <= micro.worldSize.height && node.cardBounds.right <= micro.worldSize.width, isTrue);
+    }
 
     // Zero pairwise overlap and zero collision with PhaseHeaderSpec bar (y <= 101)
     for (var i = 0; i < micro.nodes.length; i++) {

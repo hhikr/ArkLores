@@ -45,6 +45,12 @@ final portraitSpritesProvider = FutureProvider.family<List<String>, String>(
   (ref, id) async =>
       await _query(ref, (db) => portraitSprites(db, id)) ?? const [],
 );
+final portraitOutfitUsageProvider = FutureProvider.autoDispose.family<
+    Map<int, OutfitUsage>, ({String speaker, String groupId})>(
+  (ref, key) async => await _query(
+    ref, (db) => portraitOutfitUsage(db, key.speaker, key.groupId),
+  ) ?? const {},
+);
 final portraitStoriesProvider = FutureProvider.family<List<PortraitStory>,
     ({String speaker, String groupId})>(
   (ref, key) async =>

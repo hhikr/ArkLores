@@ -18,6 +18,7 @@ import '../../shared/widgets/industrial_ui.dart';
 import '../../shared/widgets/page_frame.dart';
 import '../../shared/widgets/theme_aware_card.dart';
 import '../ai/story_labels_provider.dart' show storyFullLinesProvider;
+import 'evidence_source.dart';
 import 'library_pages.dart';
 import 'library_widgets.dart';
 import 'terra_timeline_page.dart';
@@ -52,10 +53,9 @@ class EntryPage extends ConsumerWidget {
     final progress = ref.watch(readingProgressProvider).valueOrNull ?? const {};
     final attached = ref.watch(attachedStoriesProvider(e.id)).valueOrNull ??
         const <LibraryEntry>[];
-    final timelineIds = ref
-            .watch(timelineEventsForEntryProvider(e.id))
-            .valueOrNull ??
-        const <String>[];
+    final timelineIds =
+        ref.watch(timelineEventsForEntryProvider(e.id)).valueOrNull ??
+            const <String>[];
     final all = bindings.valueOrNull ?? const <EntryBinding>[];
     // A month squad's protagonist comes before its stories; the story that
     // has the entry's own name (an ending's) comes right after its sentence,
@@ -159,8 +159,14 @@ class EntryPage extends ConsumerWidget {
                         ),
                     ],
                   ),
-                  for (final b in blocks)
-                    textSliver(theme, e, b, ref.watch(nicknameProvider)),
+                  for (final (i, b) in blocks.indexed)
+                    textSliver(
+                      theme,
+                      e,
+                      b,
+                      ref.watch(nicknameProvider),
+                      occurrence: occurrence(blocks, i),
+                    ),
                   SliverList.list(
                     children: [
                       for (final s in own) storyRow(s),
@@ -318,6 +324,54 @@ class EntryPage extends ConsumerWidget {
   /// lazy list ([ProfileSliver]: a long file is laid out only as far as it
   /// is on screen), any other text as one box. [padding] is the room left
   /// and right.
+  static EvidenceSource blockSource(
+      LibraryEntry e, EntryTextBlock b, int occurrence,) {
+    final heading = _heading(e, b);
+    return EvidenceSource.document(
+      e.id,
+      [entryName(e), if (heading.isNotEmpty) heading].join(' · '),
+      ProfileText.isVoice(heading)
+          ? 'voice'
+          : e.type == 'operator'
+              ? 'operator'
+              : e.id.startsWith('ef/')
+                  ? 'endfield'
+                  : 'entry',
+      [b.section ?? '', b.title, '$occurrence'],
+    );
+  }
+
+  static bool matchesBookmarkSource(
+    LibraryEntry entry,
+    EntryTextBlock block,
+    int occurrence,
+    List<String> path,
+    String nickname,
+  ) {
+    final source = blockSource(entry, block, occurrence);
+    if (!source.path.indexed.every((part) => part.$2 == path[part.$1])) {
+      return false;
+    }
+    final text = cleanRichText(withPlaceholders(block.content, nickname)).trim();
+    if (!_isProfile(entry, text)) {
+      return path.length == 3 || eventEntryTypes.contains(entry.type);
+    }
+    if (path.length != 4) return false;
+    final seen = <String?, int>{};
+    for (final section in profileSections(text)) {
+      final count = seen[section.title] ?? 0;
+      if (profileSectionName(section.title, count) == path.last) return true;
+      seen[section.title] = count + 1;
+    }
+    return false;
+  }
+
+  static int occurrence(List<EntryTextBlock> blocks, int i) => blocks
+      .take(i)
+      .where(
+          (b) => b.title == blocks[i].title && b.section == blocks[i].section,)
+      .length;
+
   static Widget textSliver(
     AppThemeTokens theme,
     LibraryEntry e,
@@ -325,7 +379,9 @@ class EntryPage extends ConsumerWidget {
     String nickname, {
     EdgeInsets padding = EdgeInsets.zero,
     String? focusSection,
+    int occurrence = 0,
   }) {
+    final source = blockSource(e, b, occurrence);
     final text = cleanRichText(withPlaceholders(b.content, nickname)).trim();
     if (_isProfile(e, text)) {
       return ProfileSliver(
@@ -333,6 +389,7 @@ class EntryPage extends ConsumerWidget {
         key: ValueKey('profile-${e.id}-${b.title}'),
         padding: padding.copyWith(bottom: 14),
         focusSection: focusSection,
+        source: source,
       );
     }
     // Plain text and voice lines: the panel of [textBlock] around a lazy
@@ -349,58 +406,71 @@ class EntryPage extends ConsumerWidget {
           : const <ReadingParagraph>[];
       final rows = voices?.length ?? paragraphs.length;
       final head = heading.isEmpty ? 0 : 1;
-      return SliverPadding(
-        padding: padding.copyWith(bottom: 14),
-        sliver: DecoratedSliver(
-          decoration: BoxDecoration(
-            color: theme.cardSurface,
-            border: Border.all(color: theme.divider),
-          ),
-          sliver: SliverMainAxisGroup(
-            slivers: [
-              // The panel's ink tab, as on every panel.
-              SliverToBoxAdapter(
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: SizedBox(
-                    width: 40,
-                    height: 4,
-                    child: ColoredBox(color: theme.textPrimary),
+      return source.wrap(
+        [
+          if (voices != null)
+            for (final v in voices) '${v.title}（${v.line}）',
+          for (final p in paragraphs) paragraphQuote(p),
+        ],
+        SliverPadding(
+          padding: padding.copyWith(bottom: 14),
+          sliver: DecoratedSliver(
+            decoration: BoxDecoration(
+              color: theme.cardSurface,
+              border: Border.all(color: theme.divider),
+            ),
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                // The panel's ink tab, as on every panel.
+                SliverToBoxAdapter(
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: SizedBox(
+                      width: 40,
+                      height: 4,
+                      child: ColoredBox(color: theme.textPrimary),
+                    ),
                   ),
                 ),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-                sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, i) {
-                      if (i < head) {
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _headingRow(theme, heading),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, i) {
+                        if (i < head) {
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _headingRow(theme, heading),
+                          );
+                        }
+                        final r = i - head;
+                        return EvidenceRow(
+                          index: r,
+                          child: voices != null
+                              ? VoiceLine(
+                                  voices[r],
+                                  key: ValueKey('voice-$r'),
+                                  first: r == 0,
+                                )
+                              : ReadingParagraphView(paragraphs[r],
+                                  theme: theme,),
                         );
-                      }
-                      final r = i - head;
-                      return voices != null
-                          ? VoiceLine(
-                              voices[r],
-                              key: ValueKey('voice-$r'),
-                              first: r == 0,
-                            )
-                          : ReadingParagraphView(paragraphs[r], theme: theme);
-                    },
-                    childCount: head + rows,
+                      },
+                      childCount: head + rows,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
+        single: voices != null,
       );
     }
     return SliverPadding(
       padding: padding,
-      sliver: SliverToBoxAdapter(child: textBlock(theme, e, b, nickname)),
+      sliver: SliverToBoxAdapter(
+          child: textBlock(theme, e, b, nickname, source: source),),
     );
   }
 
@@ -432,8 +502,9 @@ class EntryPage extends ConsumerWidget {
     AppThemeTokens theme,
     LibraryEntry e,
     EntryTextBlock b,
-    String nickname,
-  ) {
+    String nickname, {
+    EvidenceSource? source,
+  }) {
     final text = cleanRichText(withPlaceholders(b.content, nickname)).trim();
     if (text.isEmpty) return const SizedBox.shrink();
     // A profile document: its parts fold, each open.
@@ -456,9 +527,9 @@ class EntryPage extends ConsumerWidget {
               const SizedBox(height: 10),
             ],
             if (eventEntryTypes.contains(e.type))
-              EventText(text)
+              EventText(text, source: source)
             else if (markdownEntryTypes.contains(e.type))
-              MarkdownText(text)
+              MarkdownText(text, source: source)
             else if (ProfileText.isVoice(heading))
               VoiceLines(text)
             else

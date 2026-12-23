@@ -116,13 +116,26 @@ class HexVertexGraph {
   String nearestVertex(Offset target, {bool preferSameY = false}) {
     var best = positions.keys.first;
     var bestScore = double.infinity;
-    for (final e in positions.entries) {
-      final dx = (e.value.dx - target.dx).abs();
-      final dy = (e.value.dy - target.dy).abs();
+    final col = ((target.dx - origin.dx) / (1.5 * radius)).round();
+    final row = ((target.dy - origin.dy) / (math.sqrt(3) * radius)).floor();
+    final nearby = <String>{};
+    for (var x = col - 1; x <= col + 1; x++) {
+      for (var y = row - 1; y <= row + 1; y++) {
+        final center = hexCenter(HexCoord.offset(x, y), radius, origin);
+        for (final vertex in hexVertices(center, radius)) {
+          final key = keyOf(vertex);
+          if (positions.containsKey(key)) nearby.add(key);
+        }
+      }
+    }
+    for (final key in nearby.isEmpty ? positions.keys : nearby) {
+      final vertex = positions[key]!;
+      final dx = (vertex.dx - target.dx).abs();
+      final dy = (vertex.dy - target.dy).abs();
       final score = preferSameY ? dx + dy * 4.0 : dx * dx + dy * dy;
       if (score < bestScore) {
         bestScore = score;
-        best = e.key;
+        best = key;
       }
     }
     return best;

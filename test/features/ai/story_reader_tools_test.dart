@@ -2,9 +2,11 @@ import 'package:arklores/core/gamedata/story_coverage_models.dart';
 import 'package:arklores/core/library/library_provider.dart';
 import 'package:arklores/core/library/library_queries.dart';
 import 'package:arklores/core/library/portrait_provider.dart';
+import 'package:arklores/core/userdata/user_data_store.dart';
 import 'package:arklores/features/ai/story_labels_provider.dart';
 import 'package:arklores/features/ai/story_reader_page.dart';
 import 'package:arklores/features/ai/widgets/name_linked_text.dart';
+import 'package:arklores/features/library/evidence_source.dart';
 import 'package:arklores/features/library/portrait_speaker_name.dart';
 import 'package:arklores/shared/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -40,6 +42,8 @@ void main() {
     String storyId = 'activities/a/story.txt',
     StoryPlace? place,
     List<LibraryEntry> stories = const [],
+    List<StoryLineEntry> text = lines,
+    BookmarkEntry? bookmark,
   }) async {
     FlutterSecureStorage.setMockInitialValues({});
     tester.view.physicalSize = const Size(390, 844);
@@ -52,7 +56,7 @@ void main() {
           ...fixtures.overrides(MemoryUserStore()),
           hasPortraitIndexProvider.overrideWith((ref) async => true),
           indexedNamesProvider.overrideWith((ref) async => const ['林舟']),
-          storyFullLinesProvider.overrideWith((ref, id) async => lines),
+          storyFullLinesProvider.overrideWith((ref, id) async => text),
           storyPlaceProvider.overrideWith((ref, id) async => place),
           collectionStoriesProvider.overrideWith((ref, id) async => stories),
         ],
@@ -61,12 +65,61 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           builder: (_, child) => Shot(child: child!),
-          home: StoryReaderPage(storyId: storyId),
+          home: StoryReaderPage(storyId: storyId, bookmark: bookmark),
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
+
+  for (final ambiguous in [false, true]) {
+    testWidgets('legacy clipped quote after insertion, ambiguous=$ambiguous',
+        (tester) async {
+      final prefix = '甲' * bookmarkSnippetLength;
+      final saved = BookmarkEntry.fromRow({
+        'id': 'legacy',
+        'ref': 'story:activities/a/story.txt',
+        'title': '旧摘录',
+        'line_index': 0,
+        'snippet': '$prefix…',
+        'note': '批注',
+        'created_at': 1,
+        'updated_at': 2,
+      });
+      await open(
+        tester,
+        bookmark: saved,
+        text: [
+          const StoryLineEntry(lineIndex: 0, content: '插入段落'),
+          StoryLineEntry(lineIndex: 1, content: '$prefix 结尾'),
+          if (ambiguous) StoryLineEntry(lineIndex: 2, content: '$prefix 另一个结尾'),
+        ],
+      );
+      expect(
+        find.byType(SavedExcerpt),
+        ambiguous ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('story-line-target-1')),
+        ambiguous ? findsNothing : findsOneWidget,
+      );
+    });
+  }
+
+  testWidgets('holding a linked name keeps its action, plain text selects',
+      (tester) async {
+    await open(tester);
+    final start = tester.getTopLeft(find.byType(NameLinkedText).first);
+    await tester.longPressAt(start + const Offset(8, 12));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('block-name-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('quote-start')), findsNothing);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    await tester.longPressAt(start + const Offset(120, 12));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('story-line-selected-0')), findsOneWidget);
+  });
 
   int underlined(WidgetTester tester) {
     var count = 0;
@@ -96,7 +149,8 @@ void main() {
       (tester) async {
     await open(tester);
     // The first line starts with the name, inside the speaker's tall target.
-    final speaker = tester.getBottomLeft(find.byType(PortraitSpeakerName).first);
+    final speaker =
+        tester.getBottomLeft(find.byType(PortraitSpeakerName).first);
     await tester.tapAt(speaker + const Offset(12, 14));
     await tester.pumpAndSettle();
     // The card of the name tapped; the speaker's label is the only 洛青.

@@ -166,7 +166,7 @@ class TimelineEvent {
     this.sources = const [],
   });
 
-  /// `timeline/<hash of the text>`: stable while the event's text is.
+  /// Opaque record key retained across matched timeline revisions.
   final String id;
 
   /// Order in the timeline (the page's order).

@@ -4,7 +4,19 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/theme/motion.dart';
+import '../../../shared/widgets/ef_widgets.dart';
 import '../../../shared/widgets/press_feedback.dart';
+import 'hex_graph_viewport.dart';
+
+Widget graphTransition(Widget child, Animation<double> animation) {
+  return FadeTransition(
+    opacity: animation,
+    child: ScaleTransition(
+      scale: animation.drive(Tween(begin: 0.92, end: 1.0)),
+      child: child,
+    ),
+  );
+}
 
 /// Minimal four-corner HUD overlay for landscape hex graph pages.
 ///
@@ -17,11 +29,13 @@ class CornerHudOverlay extends StatelessWidget {
     super.key,
     required this.bottomLeftTitle,
     required this.bottomLeftSub,
+    this.statusOnRight = false,
     required this.showHomeActive,
     required this.onBack,
     required this.onHome,
     required this.onSearch,
     required this.onToggleOrientation,
+    this.camera,
     this.topCenterPill,
     this.hidden = false,
     this.hideRightControls = false,
@@ -32,7 +46,9 @@ class CornerHudOverlay extends StatelessWidget {
 
   final String bottomLeftTitle;
   final String bottomLeftSub;
+  final bool statusOnRight;
   final bool showHomeActive;
+  final HexGraphCameraController? camera;
   final String? topCenterPill;
   final bool hidden;
   final bool hideRightControls;
@@ -130,7 +146,8 @@ class CornerHudOverlay extends StatelessWidget {
 
         // Bottom-left compact action/status plate
         Positioned(
-          left: pad.left + 12,
+          left: statusOnRight ? null : pad.left + 12,
+          right: statusOnRight ? pad.right + 12 : null,
           bottom: pad.bottom + 8,
           child: IgnorePointer(
             ignoring: hidden,
@@ -214,26 +231,164 @@ class CornerHudOverlay extends StatelessWidget {
                 offset: hidden ? const Offset(0, -1.6) : Offset.zero,
                 duration: dur,
                 curve: curve,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _MiniHudIconButton(
-                      icon: Icons.search_sharp,
-                      tooltip: '搜索节点',
-                      onTap: onSearch,
-                    ),
-                    const SizedBox(width: 4),
-                    _MiniHudIconButton(
-                      icon: Icons.screen_rotation_sharp,
-                      tooltip: '切换竖屏列表',
-                      onTap: onToggleOrientation,
-                    ),
-                  ],
+                child: _GraphTools(
+                  camera: camera,
+                  hidden: hidden,
+                  onSearch: onSearch,
+                  onToggleOrientation: onToggleOrientation,
                 ),
               ),
             ),
           ),
       ],
+    );
+  }
+}
+
+class _GraphTools extends StatefulWidget {
+  const _GraphTools({
+    required this.camera,
+    required this.hidden,
+    required this.onSearch,
+    required this.onToggleOrientation,
+  });
+
+  final HexGraphCameraController? camera;
+  final bool hidden;
+  final VoidCallback onSearch;
+  final VoidCallback onToggleOrientation;
+
+  @override
+  State<_GraphTools> createState() => _GraphToolsState();
+}
+
+class _GraphToolsState extends State<_GraphTools> {
+  bool _expanded = false;
+
+  @override
+  void didUpdateWidget(_GraphTools oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.hidden || widget.camera != oldWidget.camera) _expanded = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final camera = widget.camera;
+    final viewport = MediaQuery.sizeOf(context);
+    final available =
+        viewport.width - MediaQuery.paddingOf(context).horizontal - 24;
+    final showZoom = camera != null && available > 420;
+    return TapRegion(
+      onTapOutside: _expanded ? (_) => setState(() => _expanded = false) : null,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showZoom)
+                Tooltip(
+                  message: _expanded ? '收起缩放条' : '调节缩放',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _expanded = !_expanded),
+                    child: SizedBox(
+                      width: 88,
+                      height: 48,
+                      child: Center(
+                        child: AnimatedBuilder(
+                          animation: camera,
+                          builder: (_, __) => Container(
+                            width: 80,
+                            padding: const EdgeInsets.all(8),
+                            color: const Color(0xE6181A1E),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '${(camera.scale * 100).round()}%',
+                                  style: sairaStyle(
+                                      size: 12,
+                                      weight: 700,
+                                      color: Colors.white,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Container(
+                                  height: 3,
+                                  color: Colors.white24,
+                                  alignment: Alignment.centerLeft,
+                                  child: FractionallySizedBox(
+                                    heightFactor: 1,
+                                    widthFactor:
+                                        ((camera.scale - minGraphScale) /
+                                                (maxGraphScale - minGraphScale))
+                                            .clamp(0.0, 1.0),
+                                    child: const ColoredBox(
+                                      color: Color(0xFF30C8EF),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              _MiniHudIconButton(
+                icon: Icons.search_sharp,
+                tooltip: '搜索节点',
+                onTap: widget.onSearch,
+              ),
+              const SizedBox(width: 4),
+              _MiniHudIconButton(
+                icon: Icons.screen_rotation_sharp,
+                tooltip: '切换竖屏列表',
+                onTap: widget.onToggleOrientation,
+              ),
+            ],
+          ),
+          AnimatedSize(
+            alignment: Alignment.topRight,
+            duration: Motion.of(context, Motion.row),
+            curve: Motion.ease,
+            child: !showZoom || !_expanded
+                ? const SizedBox.shrink()
+                : Container(
+                    width: math.min(216.0, available),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Color(0xF2181A1E), Color(0xF2181A1E), Colors.transparent],
+                        stops: [0.15, 0.15, 0.85, 0.85],
+                      ),
+                    ),
+                    child: AnimatedBuilder(
+                      animation: camera,
+                      builder: (_, __) => AppSlider(
+                        key: const ValueKey('graph-zoom-slider'),
+                        compact: true,
+                        min: minGraphScale,
+                        max: maxGraphScale,
+                        value: camera.scale,
+                        semanticLabel: '图谱缩放',
+                        semanticValue: '${(camera.scale * 100).round()}%',
+                        onChanged: (scale) => camera.jumpTo(
+                          camera.screenToWorld(viewport.center(Offset.zero)),
+                          viewport,
+                          scale: scale,
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -467,6 +622,8 @@ class _GraphSearchOverlayState extends State<GraphSearchOverlay> {
                               color: const Color(0xFF9CA3AF),
                             ),
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
                             isDense: true,
                             contentPadding:
                                 const EdgeInsets.symmetric(vertical: 12),
@@ -522,7 +679,8 @@ class _GraphSearchOverlayState extends State<GraphSearchOverlay> {
                                 return PressBuilder(
                                   builder: (_, pressed) => GestureDetector(
                                     behavior: HitTestBehavior.opaque,
-                                    onTap: withHaptic(() => widget.onSelect(item)),
+                                    onTap:
+                                        withHaptic(() => widget.onSelect(item)),
                                     child: Container(
                                       color: pressed
                                           ? const Color(0xFF262B34)

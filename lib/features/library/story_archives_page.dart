@@ -6,6 +6,7 @@ import '../../core/gamedata/story_catalog.dart' show releaseMonthOf;
 import '../../core/library/library_provider.dart';
 import '../../core/library/library_queries.dart';
 import '../../shared/l10n/l10n.dart';
+import '../../shared/providers/settings_provider.dart';
 import '../../shared/providers/theme_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/theme/motion.dart';
@@ -14,7 +15,6 @@ import '../../shared/widgets/press_feedback.dart';
 import '../../shared/widgets/search_marks.dart';
 import '../../shared/widgets/smooth_page_route.dart';
 import '../ai/story_reader_page.dart';
-import 'hex_graph/hex_geometry.dart';
 import 'hex_graph/hex_graph_chrome.dart';
 import 'hex_graph/hex_graph_painters.dart';
 import 'hex_graph/hex_graph_viewport.dart';
@@ -22,6 +22,7 @@ import 'hex_graph/immersive_graph_scope.dart';
 import 'hex_graph/storyline_graph_layout.dart';
 import 'library_pages.dart';
 import 'library_widgets.dart';
+import 'story_cover.dart';
 import 'terra_timeline_page.dart';
 
 enum _ArchiveSort { time, words }
@@ -47,12 +48,11 @@ class _StoryArchivesPageState extends ConsumerState<StoryArchivesPage> {
   Widget build(BuildContext context) {
     final theme = ref.watch(themeProvider);
     final all = ref.watch(archiveCollectionsProvider);
-    final storylines =
-        ref.watch(allStorylinesProvider).valueOrNull ?? const <StorylineGroup>[];
-    final words = ref
-            .watch(collectionWordCountsProvider(Game.arknights))
-            .valueOrNull ??
-        const <String, int>{};
+    final storylines = ref.watch(allStorylinesProvider).valueOrNull ??
+        const <StorylineGroup>[];
+    final words =
+        ref.watch(collectionWordCountsProvider(Game.arknights)).valueOrNull ??
+            const <String, int>{};
 
     return LibraryScaffold(
       title: context.t.storyArchivesTitle,
@@ -83,8 +83,7 @@ class _StoryArchivesPageState extends ConsumerState<StoryArchivesPage> {
             });
           }
 
-          final movementCount =
-              storylines.where((g) => !g.isFallback).length;
+          final movementCount = storylines.where((g) => !g.isFallback).length;
 
           return Column(
             children: [
@@ -154,7 +153,8 @@ class _StoryArchivesPageState extends ConsumerState<StoryArchivesPage> {
                             ),
                             rowDivider(theme),
                             Padding(
-                              padding: const EdgeInsets.only(top: 14, bottom: 6),
+                              padding:
+                                  const EdgeInsets.only(top: 14, bottom: 6),
                               child: Row(
                                 children: [
                                   Expanded(
@@ -242,14 +242,10 @@ class _StoryArchivesPageState extends ConsumerState<StoryArchivesPage> {
     );
   }
 
-  String _displayKind(String kind) =>
-      kind == 'branchline' ? 'sidestory' : kind;
+  String _displayKind(String kind) => kind == 'branchline' ? 'sidestory' : kind;
 }
 
-/// Level 1 & 2 of "曲谱": defaults to the landscape immersive hexagonal graph
-/// (Macro cross-storyline topology <-> Micro chronological zigzag chain +
-/// right-side 40% collection inspector drawer), with a one-tap portrait list
-/// fallback preserving the original 2-level vertical list.
+/// One shared story map in landscape and a two-level reading list in portrait.
 class StoryMovementsPage extends ConsumerStatefulWidget {
   const StoryMovementsPage({
     super.key,
@@ -268,12 +264,14 @@ class _StoryMovementsPageState extends ConsumerState<StoryMovementsPage>
     with TickerProviderStateMixin {
   final HexGraphCameraController _camera = HexGraphCameraController();
 
-  bool _landscapeMode = true;
+  late bool _landscapeMode =
+      ref.read(graphLandscapeProvider(GraphPage.storylines));
   bool _hudHidden = false;
   bool _searchOpen = false;
   bool _initialApplied = false;
 
   String? _activeStorylineId;
+  late StoryRows _rows;
   String? _selectedCollectionId;
   String _portraitFilter = '';
 
@@ -284,173 +282,58 @@ class _StoryMovementsPageState extends ConsumerState<StoryMovementsPage>
   }
 
   void _applyInitial(List<StorylineGroup> groups) {
+    if (_initialApplied && identical(groups, _rows.source)) return;
+    _rows = StoryRows(groups);
     if (_initialApplied) return;
     _initialApplied = true;
-    String? initGroup = widget.initialStorylineId;
-    if (initGroup == null && widget.focusCollectionId != null) {
-      for (final g in groups) {
-        if (g.nodes.any(
-          (n) => n.isPrimary && n.collection.id == widget.focusCollectionId,
-        )) {
-          initGroup = g.id;
-          break;
-        }
-      }
-    }
-    if (initGroup != null && groups.any((g) => g.id == initGroup)) {
-      _activeStorylineId = initGroup;
-      _selectedCollectionId = widget.focusCollectionId;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        final g = groups.firstWhere((x) => x.id == initGroup);
-        _focusMicro(
-          g,
-          collectionId: _selectedCollectionId,
-          drawerOpen: _selectedCollectionId != null,
-          animate: false,
-        );
-      });
-      return;
-    }
+    final cell = _rows.cells
+        .where((c) => c.collection.id == widget.focusCollectionId)
+        .firstOrNull;
+    _activeStorylineId = cell?.group.id ?? widget.initialStorylineId;
+    _selectedCollectionId = cell?.collection.id;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _centerMacro(groups, animate: false);
+      if (mounted && _landscapeMode) _focus(animate: false);
     });
   }
 
-  void _centerMacro(List<StorylineGroup> groups, {required bool animate}) {
-    final viewport = MediaQuery.sizeOf(context);
-    final layout = buildStorylineMacroLayout(groups);
-    final hub = layout.clusters.where((c) => c.largeLabel).firstOrNull;
-    late final Offset center;
-    if (hub != null) {
-      center = hexClusterCenter(hub.cells, layout.radius, layout.origin);
-    } else if (layout.clusters.isNotEmpty) {
-      var minX = double.infinity;
-      var maxX = double.negativeInfinity;
-      var minY = double.infinity;
-      var maxY = double.negativeInfinity;
-      for (final c in layout.clusters) {
-        final pt = hexClusterCenter(c.cells, layout.radius, layout.origin);
-        if (pt.dx < minX) minX = pt.dx;
-        if (pt.dx > maxX) maxX = pt.dx;
-        if (pt.dy < minY) minY = pt.dy;
-        if (pt.dy > maxY) maxY = pt.dy;
-      }
-      center = Offset((minX + maxX) / 2, (minY + maxY) / 2);
-    } else {
-      center = Offset(
-        layout.worldSize.width * 0.5,
-        layout.worldSize.height * 0.5,
-      );
-    }
-    if (animate) {
-      _camera.animateTo(
-        center,
-        viewport,
-        vsync: this,
-        duration: Motion.of(context, Motion.shutterOut),
-        scale: 1.0,
-      );
-    } else {
-      _camera.jumpTo(center, viewport, scale: 1.0);
-    }
+  StoryCell? get _selected => _rows.cells
+      .where(
+        (c) =>
+            c.group.id == _activeStorylineId &&
+            c.collection.id == _selectedCollectionId,
+      )
+      .firstOrNull;
+
+  void _focus({bool animate = true}) {
+    final size = MediaQuery.sizeOf(context);
+    final cell = _selected;
+    final row = _rows.groups.indexWhere((g) => g.id == _activeStorylineId);
+    final pad = MediaQuery.paddingOf(context).left;
+    _camera.maxPanX = cell == null ? pad : null;
+    final scale = cell == null ? 0.85 : _camera.scale.clamp(0.85, 1.25);
+    final target = cell?.center ??
+        Offset(
+          (size.width / 2 - pad) / scale,
+          row < 0 ? (size.height / 2 - 10) / scale : StoryRows.y(row),
+        );
+    _camera.animateTo(
+      target,
+      size,
+      vsync: this,
+      scale: scale,
+      leftBiasFraction: cell == null ? 0.5 : 0.30 + pad / size.width * 0.5,
+      duration: animate ? Motion.of(context, Motion.wipe) : Duration.zero,
+    );
   }
 
-  void _enterStoryline(
-    List<StorylineGroup> groups,
-    String storylineId, {
-    String? selectCollectionId,
-  }) {
-    final g = groups.where((x) => x.id == storylineId).firstOrNull;
-    if (g == null) return;
+  void _show(String? groupId, [String? id]) {
     setState(() {
-      _activeStorylineId = storylineId;
-      _selectedCollectionId = selectCollectionId;
+      _activeStorylineId = groupId;
+      _selectedCollectionId = id;
       _hudHidden = false;
       _searchOpen = false;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _focusMicro(
-        g,
-        collectionId: selectCollectionId,
-        drawerOpen: selectCollectionId != null,
-        animate: true,
-      );
-    });
-  }
-
-  void _exitToMacro(List<StorylineGroup> groups) {
-    final prevId = _activeStorylineId;
-    setState(() {
-      _activeStorylineId = null;
-      _selectedCollectionId = null;
-      _hudHidden = false;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final viewport = MediaQuery.sizeOf(context);
-      final macro = buildStorylineMacroLayout(groups);
-      final cluster = prevId == null
-          ? null
-          : macro.clusters.where((c) => c.id == prevId).firstOrNull;
-      final center = cluster == null
-          ? Offset(macro.worldSize.width * 0.48, macro.worldSize.height * 0.5)
-          : hexClusterCenter(cluster.cells, macro.radius, macro.origin);
-      _camera.animateTo(
-        center,
-        viewport,
-        vsync: this,
-        duration: Motion.of(context, Motion.shutterOut),
-        curve: Motion.mech,
-        scale: 1.0,
-      );
-    });
-  }
-
-  void _focusMicro(
-    StorylineGroup group, {
-    String? collectionId,
-    required bool drawerOpen,
-    required bool animate,
-  }) {
-    final micro = buildStorylineMicroLayout(
-      group,
-      selectedCollectionId: collectionId,
-    );
-    if (micro.nodes.isEmpty) return;
-    final targetNode = collectionId == null
-        ? micro.nodes.first
-        : micro.nodes
-                .where((n) => !n.isBranchPortal && n.title.isNotEmpty)
-                .where(
-                  (n) => group.nodes.any(
-                    (sn) =>
-                        sn.locationId == n.id &&
-                        sn.collection.id == collectionId,
-                  ),
-                )
-                .firstOrNull ??
-            micro.nodes.first;
-    final viewport = MediaQuery.sizeOf(context);
-    final leftBias = drawerOpen ? 0.30 : 0.45;
-    if (animate) {
-      _camera.animateTo(
-        targetNode.pos,
-        viewport,
-        vsync: this,
-        duration: Motion.of(context, Motion.wipe),
-        leftBiasFraction: leftBias,
-      );
-    } else {
-      _camera.jumpTo(
-        targetNode.pos,
-        viewport,
-        scale: 1.0,
-        leftBiasFraction: leftBias,
-      );
-    }
+    _focus();
   }
 
   @override
@@ -483,13 +366,13 @@ class _StoryMovementsPageState extends ConsumerState<StoryMovementsPage>
           }
           _applyInitial(groups);
           if (!_landscapeMode) {
-            return _buildPortraitList(context, groups);
+            return _buildPortraitList(context, _rows.groups);
           }
           return ProviderScope(
             overrides: [
               themeProvider.overrideWith((_) => ThemeNotifier.of(AppTheme.ark)),
             ],
-            child: _buildLandscapeGraph(groups),
+            child: _buildLandscapeGraph(_rows.groups),
           );
         },
       ),
@@ -497,324 +380,304 @@ class _StoryMovementsPageState extends ConsumerState<StoryMovementsPage>
   }
 
   Widget _buildLandscapeGraph(List<StorylineGroup> groups) {
-    final activeGroup = _activeStorylineId == null
-        ? null
-        : groups.where((g) => g.id == _activeStorylineId).firstOrNull;
-    final inMicro = activeGroup != null;
-
-    final selectedNode = !inMicro || _selectedCollectionId == null
-        ? null
-        : activeGroup.nodes
-            .where((n) => n.collection.id == _selectedCollectionId)
-            .firstOrNull;
-    final drawerOpen = inMicro && selectedNode != null;
-
-    final macroLayout = inMicro ? null : buildStorylineMacroLayout(groups);
-    final microLayout = inMicro
-        ? buildStorylineMicroLayout(
-            activeGroup,
-            selectedCollectionId: _selectedCollectionId,
-          )
-        : null;
-
-    final groupTitle = activeGroup == null
-        ? '所有故事 · 曲谱图谱'
-        : (activeGroup.isFallback ? context.t.storylineOther : activeGroup.name);
-
+    final selected = _selected;
+    final drawerOpen = selected != null;
     return PopScope(
-      canPop: !_searchOpen && !drawerOpen && !inMicro,
+      canPop: !_searchOpen && !drawerOpen,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_searchOpen) {
           setState(() => _searchOpen = false);
         } else if (drawerOpen) {
           setState(() => _selectedCollectionId = null);
-        } else if (inMicro) {
-          _exitToMacro(groups);
         }
       },
       child: Scaffold(
-      backgroundColor: const Color(0xFF868D96),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          AnimatedSwitcher(
-            duration: Motion.of(context, Motion.wipe),
-            switchInCurve: Motion.snap,
-            switchOutCurve: Motion.mech,
-            child: inMicro
-                ? _buildMicroViewport(groups, activeGroup, microLayout!)
-                : _buildMacroViewport(groups, macroLayout!),
-          ),
-
-          CornerHudOverlay(
-            hidden: _hudHidden,
-            hideRightControls: drawerOpen,
-            topCenterPill: groupTitle,
-            showHomeActive: !inMicro,
-            bottomLeftTitle: inMicro
-                ? '曲谱 · $groupTitle（${activeGroup.primaryCollections.length} 集）'
-                : '曲谱真实拓扑 · ${groups.length} 组',
-            bottomLeftSub: inMicro
-                ? '点击故事集查看详情，点击前置/后续跨线跳转'
-                : '点击曲谱区块进入连续时序图谱',
-            onBack: () {
-              if (drawerOpen) {
-                setState(() => _selectedCollectionId = null);
-              } else if (inMicro) {
-                _exitToMacro(groups);
-              } else {
-                Navigator.of(context).pop();
-              }
-            },
-            onHome: () {
-              if (inMicro) {
-                _exitToMacro(groups);
-              } else {
-                _centerMacro(groups, animate: true);
-              }
-            },
-            onSearch: () => setState(() => _searchOpen = true),
-            onToggleOrientation: () => setState(() => _landscapeMode = false),
-          ),
-
-          RightInspectorDrawerShell(
-            open: drawerOpen,
-            child: selectedNode == null
-                ? const SizedBox.shrink()
-                : _StorylineCollectionInspector(
-                    group: activeGroup!,
-                    collection: selectedNode.collection,
-                    onClose: () => setState(() => _selectedCollectionId = null),
-                    onStepCollection: (colId) {
-                      setState(() => _selectedCollectionId = colId);
-                      _focusMicro(
-                        activeGroup,
-                        collectionId: colId,
-                        drawerOpen: true,
-                        animate: true,
-                      );
-                    },
-                    onOpenCollection: () => pushSubpageFromGraph(
-                      context,
-                      smoothPageRoute<void>(
-                        frosted: true,
-                        builder: (_) =>
-                            CollectionPage(collectionId: selectedNode.collection.id),
+        backgroundColor: const Color(0xFF10161D),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            _map(),
+            CornerHudOverlay(
+              camera: _camera,
+              hidden: _hudHidden,
+              hideRightControls: drawerOpen,
+              topCenterPill: '曲谱 · 故事关系',
+              statusOnRight: true,
+              showHomeActive: true,
+              bottomLeftTitle:
+                  '${groups.length} 条曲谱  /  ${_rows.cells.length} 个故事集',
+              bottomLeftSub: '沿蓝线阅读，点选故事查看前置与后续',
+              onBack: () {
+                if (drawerOpen) {
+                  setState(() => _selectedCollectionId = null);
+                } else {
+                  Navigator.of(context).pop();
+                }
+              },
+              onHome: () => _show(null),
+              onSearch: () => setState(() => _searchOpen = true),
+              onToggleOrientation: () => setState(() => _landscapeMode = false),
+            ),
+            RightInspectorDrawerShell(
+              open: drawerOpen,
+              child: selected == null
+                  ? const SizedBox.shrink()
+                  : _StorylineCollectionInspector(
+                      group: selected.group,
+                      collection: selected.collection,
+                      related: [
+                        for (final e in _rows.directLinks(selected))
+                          if (e.from == selected)
+                            (e.to, false)
+                          else if (e.to == selected)
+                            (e.from, true),
+                      ],
+                      onFollow: (cell) =>
+                          _show(cell.group.id, cell.collection.id),
+                      onClose: () =>
+                          setState(() => _selectedCollectionId = null),
+                      onStepCollection: (id) => _show(selected.group.id, id),
+                      onOpenCollection: () => pushSubpageFromGraph(
+                        context,
+                        smoothPageRoute<void>(
+                          frosted: true,
+                          builder: (_) => CollectionPage(
+                            collectionId: selected.collection.id,
+                          ),
+                        ),
                       ),
-                    ),
-                    onOpenFirstStory: selectedNode.collection.firstStory == null
-                        ? null
-                        : () => pushSubpageFromGraph(
-                              context,
-                              smoothPageRoute<void>(
-                                frosted: true,
-                                builder: (_) => StoryReaderPage(
-                                  storyId: selectedNode.collection.firstStory!,
+                      onOpenFirstStory: selected.collection.firstStory == null
+                          ? null
+                          : () => pushSubpageFromGraph(
+                                context,
+                                smoothPageRoute<void>(
+                                  frosted: true,
+                                  builder: (_) => StoryReaderPage(
+                                    storyId: selected.collection.firstStory!,
+                                  ),
                                 ),
                               ),
-                            ),
-                    onOpenTimelineEvents: (eventIds) => Navigator.of(context).push(
-                      smoothPageRoute<void>(
-                        builder: (_) => TerraTimelinePage(
-                          scopedEventIds: eventIds,
-                          scopeLabel: selectedNode.collection.name,
+                      onOpenTimelineEvents: (eventIds) =>
+                          Navigator.of(context).push(
+                        smoothPageRoute<void>(
+                          builder: (_) => TerraTimelinePage(
+                            scopedEventIds: eventIds,
+                            scopeLabel: selected.collection.name,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-          ),
-
-          if (_searchOpen)
-            GraphSearchOverlay(
-              hint: '搜索曲谱或故事集名称…',
-              onQuery: (q) {
-                final lower = q.toLowerCase();
-                final out = <GraphSearchResult>[];
-                for (final g in groups) {
-                  final gName = g.isFallback ? context.t.storylineOther : g.name;
-                  if (gName.toLowerCase().contains(lower)) {
-                    out.add(
-                      GraphSearchResult(
-                        id: 'g:${g.id}',
-                        title: gName,
-                        subtitle:
-                            '曲谱 · ${g.primaryCollections.length} 个故事集',
-                      ),
-                    );
-                  }
-                  for (final n in g.nodes) {
-                    if (n.isPrimary &&
-                        n.collection.name.toLowerCase().contains(lower)) {
+            ),
+            if (_searchOpen)
+              GraphSearchOverlay(
+                hint: '搜索曲谱或故事集名称…',
+                onQuery: (q) {
+                  final lower = q.toLowerCase();
+                  final out = <GraphSearchResult>[];
+                  for (final g in groups) {
+                    final gName =
+                        g.isFallback ? context.t.storylineOther : g.name;
+                    if (gName.toLowerCase().contains(lower)) {
                       out.add(
                         GraphSearchResult(
-                          id: 'c:${g.id}|${n.collection.id}',
-                          title: n.collection.name,
-                          subtitle: '所属曲谱：$gName',
+                          id: 'g:${g.id}',
+                          title: gName,
+                          subtitle: '曲谱 · ${g.primaryCollections.length} 个故事集',
                         ),
                       );
                     }
+                    for (final n in g.nodes) {
+                      if (n.isPrimary &&
+                          n.collection.name.toLowerCase().contains(lower)) {
+                        out.add(
+                          GraphSearchResult(
+                            id: 'c:${g.id}|${n.collection.id}',
+                            title: n.collection.name,
+                            subtitle: '所属曲谱：$gName',
+                          ),
+                        );
+                      }
+                    }
                   }
-                }
-                return out;
-              },
-              onSelect: (hit) {
-                if (hit.id.startsWith('g:')) {
-                  _enterStoryline(groups, hit.id.substring(2));
-                } else if (hit.id.startsWith('c:')) {
-                  final parts = hit.id.substring(2).split('|');
-                  if (parts.length == 2) {
-                    _enterStoryline(
-                      groups,
-                      parts[0],
-                      selectCollectionId: parts[1],
-                    );
+                  return out;
+                },
+                onSelect: (hit) {
+                  if (hit.id.startsWith('g:')) {
+                    _show(hit.id.substring(2));
+                  } else if (hit.id.startsWith('c:')) {
+                    final parts = hit.id.substring(2).split('|');
+                    if (parts.length == 2) {
+                      _show(parts[0], parts[1]);
+                    }
                   }
-                }
-              },
-              onClose: () => setState(() => _searchOpen = false),
+                },
+                onClose: () => setState(() => _searchOpen = false),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _map() {
+    final selected = _selected;
+    _camera.maxPanX = selected == null ? MediaQuery.paddingOf(context).left : null;
+    final related = <StoryCell>{
+      for (final e in _rows.directLinks(selected))
+        if (e.from == selected) e.to else if (e.to == selected) e.from,
+    };
+    return HexGraphViewport(
+      key: const ValueKey('storylines-map'),
+      onRotate: () => _focus(animate: false),
+      camera: _camera,
+      worldSize: _rows.size,
+      foreground: selected == null ? _labels() : null,
+      hexRadius: 18,
+      hexOrigin: Offset.zero,
+      revealNodes: true,
+      extraRightPad:
+          selected == null ? 0 : MediaQuery.sizeOf(context).width * 0.4,
+      onTapBlank: () => setState(() => _hudHidden = !_hudHidden),
+      onDoubleTapReset: () => _show(null),
+      worldPainter: StoryRowsPainter(_rows, selected),
+      itemBounds: [for (final cell in _rows.cells) cell.bounds],
+      itemBuilder: (_, i) {
+        final cell = _rows.cells[i];
+        return _StoryCard(
+          key: ValueKey('story-card-${cell.group.id}-${cell.collection.id}'),
+          cell: cell,
+          active: cell == selected || related.contains(cell),
+          onTap: () => _show(cell.group.id, cell.collection.id),
+        );
+      },
+    );
+  }
+
+  Widget _labels() => AnimatedBuilder(
+        animation: _camera,
+        builder: (context, _) {
+          final pad = MediaQuery.paddingOf(context).left;
+          final height = MediaQuery.sizeOf(context).height;
+          final scale = _camera.scale.clamp(minGraphScale, 1.0);
+          final width = 144 * scale;
+          return Stack(
+            children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: pad + width,
+                child: IgnorePointer(
+                  child: ClipRect(
+                    child: OverflowBox(
+                      alignment: Alignment.centerLeft,
+                      minWidth: MediaQuery.sizeOf(context).width,
+                      maxWidth: MediaQuery.sizeOf(context).width,
+                      child: const CustomPaint(
+                        painter: HexDotPaperBackdrop(
+                          scale: 1, radius: 18, origin: Offset.zero,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              for (final (index, group) in _rows.groups.indexed)
+                if ((_camera.worldToScreen(Offset(0, StoryRows.y(index))).dy -
+                            height / 2).abs() < height / 2 + 64)
+                  Positioned(
+                    left: pad,
+                    top: _camera.worldToScreen(Offset(0, StoryRows.y(index))).dy -
+                        60 * scale,
+                    width: width,
+                    height: 120 * scale,
+                    child: GestureDetector(
+                      key: ValueKey('story-row-${group.id}'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _show(group.id),
+                      child: FittedBox(
+                        child: _categoryNode(group, index),
+                      ),
+                    ),
+                  ),
+            ],
+          );
+        },
+      );
+
+  Widget _categoryNode(StorylineGroup group, int index) {
+    const origin = Offset(72, 35);
+    final accent = storyRowColors[index % storyRowColors.length];
+    final count = group.primaryCollections.length;
+    final cluster = MacroClusterSpec(
+      id: group.id,
+      title: group.isFallback ? context.t.storylineOther : group.name,
+      subtitle: group.isContinuous ? 'STORYLINE' : 'DISCRETE',
+      count: count,
+      cells: storyGroupCells(index, count),
+      strokeColor: Color.lerp(accent, const Color(0xFF142533), 0.54)!,
+      fillColor: Color.lerp(accent, const Color(0xFF142533), 0.35)!
+          .withValues(alpha: 0.32),
+      watermark: (index + 1).toString().padLeft(2, '0'),
+      watermarkCenter: origin,
+      labelPos: const Offset(19, 54),
+      badgeText: group.isContinuous ? '连续故事' : '独立故事',
+    );
+    return SizedBox(
+      width: 144,
+      height: 120,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: CustomPaint(
+              painter: MacroCenterLinkedHexPainter(
+                clusters: [cluster],
+                edges: const [],
+                radius: 16,
+                origin: origin,
+              ),
             ),
+          ),
+          Positioned(
+            left: cluster.labelPos.dx,
+            top: cluster.labelPos.dy,
+            child: CrossEdgeNameplate(
+              title: cluster.title,
+              subtitle: cluster.subtitle,
+              badgeText: cluster.badgeText,
+              count: count,
+              accentColor: accent,
+            ),
+          ),
         ],
       ),
-    ),
-    );
-  }
-
-  Widget _buildMacroViewport(
-    List<StorylineGroup> groups,
-    HexMacroGraphData layout,
-  ) {
-    final itemBounds = [
-      for (final c in layout.clusters)
-        Rect.fromLTWH(
-          c.labelPos.dx,
-          c.labelPos.dy,
-          c.largeLabel ? 120.0 : (c.compactLabel ? 96.0 : 106.0),
-          64.0,
-        ),
-    ];
-    return HexGraphViewport(
-      key: const ValueKey('storylines-macro-viewport'),
-      camera: _camera,
-      worldSize: layout.worldSize,
-      hexRadius: layout.radius,
-      hexOrigin: layout.origin,
-      minScale: 0.65,
-      maxScale: 1.8,
-      onTapBlank: () => setState(() => _hudHidden = !_hudHidden),
-      onDoubleTapReset: () => _centerMacro(groups, animate: true),
-      worldPainter: MacroCenterLinkedHexPainter(
-        clusters: layout.clusters,
-        edges: layout.edges,
-        radius: layout.radius,
-        origin: layout.origin,
-      ),
-      itemBounds: itemBounds,
-      itemBuilder: (_, i) {
-        final c = layout.clusters[i];
-        return CrossEdgeNameplate(
-          key: ValueKey('storyline-macro-${c.id}'),
-          title: c.title,
-          subtitle: c.subtitle,
-          count: c.count,
-          accentColor: c.strokeColor,
-          badgeText: c.badgeText,
-          large: c.largeLabel,
-          compact: c.compactLabel,
-          onTap: () => _enterStoryline(groups, c.id),
-        );
-      },
-    );
-  }
-
-  Widget _buildMicroViewport(
-    List<StorylineGroup> groups,
-    StorylineGroup activeGroup,
-    HexMicroGraphData layout,
-  ) {
-    final nodeByLoc = {for (final n in activeGroup.nodes) n.locationId: n};
-    final itemBounds = [for (final n in layout.nodes) n.cardBounds];
-
-    return HexGraphViewport(
-      key: ValueKey('storylines-micro-viewport-${activeGroup.id}'),
-      camera: _camera,
-      worldSize: layout.worldSize,
-      hexRadius: layout.radius,
-      hexOrigin: layout.origin,
-      minScale: 0.75,
-      maxScale: 1.6,
-      zoomOutThreshold: 0.78,
-      onZoomOutToMacro: () => _exitToMacro(groups),
-      onTapBlank: () => setState(() => _hudHidden = !_hudHidden),
-      extraRightPad: _selectedCollectionId != null ? 368.0 : 0.0,
-      worldPainter: MicroStrictHexEdgePainter(
-        radius: layout.radius,
-        origin: layout.origin,
-        nodes: layout.nodes,
-        edges: layout.edges,
-        phaseHeaders: layout.phases,
-        watermark: layout.watermark,
-      ),
-      itemBounds: itemBounds,
-      itemBuilder: (_, i) {
-        final spec = layout.nodes[i];
-        final node = nodeByLoc[spec.id];
-        if (node == null) return const SizedBox.shrink();
-        if (spec.isBranchPortal) {
-          return CompactSquareNodeTile(
-            key: ValueKey('storyline-portal-${spec.id}'),
-            spec: spec,
-            onTap: () {
-              // Jump to owning storyline in hex graph, or open collection directly.
-              final owner = groups
-                  .where(
-                    (g) => g.nodes.any(
-                      (sn) => sn.isPrimary && sn.collection.id == node.collection.id,
-                    ),
-                  )
-                  .firstOrNull;
-              if (owner != null) {
-                _enterStoryline(
-                  groups,
-                  owner.id,
-                  selectCollectionId: node.collection.id,
-                );
-              } else {
-                pushSubpageFromGraph(
-                  context,
-                  smoothPageRoute<void>(
-                    frosted: true,
-                    builder: (_) =>
-                        CollectionPage(collectionId: node.collection.id),
-                  ),
-                );
-              }
-            },
-          );
-        }
-        return _StorylineMicroCard(
-          key: ValueKey('storyline-micro-${spec.id}'),
-          spec: spec,
-          collection: node.collection,
-          onTap: () {
-            setState(() {
-              _selectedCollectionId = node.collection.id;
-              _hudHidden = false;
-            });
-            _focusMicro(
-              activeGroup,
-              collectionId: node.collection.id,
-              drawerOpen: true,
-              animate: true,
-            );
-          },
-        );
-      },
     );
   }
 
   Widget _buildPortraitList(BuildContext context, List<StorylineGroup> groups) {
     final theme = ref.watch(themeProvider);
+    final active = groups.where((g) => g.id == _activeStorylineId).firstOrNull;
+    if (active != null) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) {
+            setState(() {
+              _activeStorylineId = null;
+              _selectedCollectionId = null;
+            });
+          }
+        },
+        child: StorylineDetailPage(
+          group: active,
+          onShowGraph: () {
+            setState(() => _landscapeMode = true);
+            _show(active.id, _selectedCollectionId);
+          },
+        ),
+      );
+    }
     final q = _portraitFilter.trim().toLowerCase();
     final shown = q.isEmpty
         ? groups
@@ -828,7 +691,12 @@ class _StoryMovementsPageState extends ConsumerState<StoryMovementsPage>
         SquareIconButton(
           icon: Icons.screen_rotation_sharp,
           tooltip: '切换横屏图谱',
-          onPressed: () => setState(() => _landscapeMode = true),
+          onPressed: () {
+            setState(() => _landscapeMode = true);
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _show(null);
+            });
+          },
         ),
       ],
       body: Column(
@@ -858,9 +726,8 @@ class _StoryMovementsPageState extends ConsumerState<StoryMovementsPage>
                       separatorBuilder: (_, __) => rowDivider(theme),
                       itemBuilder: (context, i) {
                         final g = shown[i];
-                        final title = g.isFallback
-                            ? context.t.storylineOther
-                            : g.name;
+                        final title =
+                            g.isFallback ? context.t.storylineOther : g.name;
                         final primary = g.primaryCollections;
                         final sample =
                             primary.take(3).map((c) => c.name).join(' / ');
@@ -912,34 +779,58 @@ class _StoryMovementsPageState extends ConsumerState<StoryMovementsPage>
   }
 }
 
-class _StorylineMicroCard extends ConsumerWidget {
-  const _StorylineMicroCard({
+class _StoryCard extends ConsumerWidget {
+  const _StoryCard({
     super.key,
-    required this.spec,
-    required this.collection,
+    required this.cell,
+    required this.active,
     required this.onTap,
   });
-
-  final MicroNodeSpec spec;
-  final LibraryCollection collection;
+  final StoryCell cell;
+  final bool active;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final thumb = ref
-        .watch(
-          timelineEventThumbProvider(
-            (storyId: collection.firstStory, speaker: null),
-          ),
-        )
-        .valueOrNull;
-    return CompactSquareNodeTile(
-      spec: spec,
-      imageProvider: thumb == null ? null : MemoryImage(thumb.bytes),
-      isPortrait: thumb?.isPortrait ?? false,
+    final collection = cell.collection;
+    final cover = storyCover(ref, collection);
+    final number = (cell.column + 1).toString().padLeft(2, '0');
+    final tile = CompactSquareNodeTile(
+      spec: MicroNodeSpec(
+        id: collection.id,
+        code: cover == null ? '$number  ·  ${collection.stories} 篇' : number,
+        title: collection.name,
+        pos: cell.center,
+        selected: active,
+      ),
+      reserveBadgeSpace: false,
+      imageProvider: cover,
+      isPortrait: false,
+      accentColor: cell.accent,
       onTap: onTap,
     );
+    if (cover != null) return tile;
+    return CustomPaint(
+      painter: _TextStoryBackdrop(cell, active),
+      child: tile,
+    );
   }
+}
+
+class _TextStoryBackdrop extends CustomPainter {
+  const _TextStoryBackdrop(this.cell, this.active);
+  final StoryCell cell;
+  final bool active;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    StoryPatch(Offset.zero & size, cell.collection.id)
+        .paint(canvas, cell.ink, strong: active);
+  }
+
+  @override
+  bool shouldRepaint(_TextStoryBackdrop oldDelegate) =>
+      cell != oldDelegate.cell || active != oldDelegate.active;
 }
 
 class _StorylineCollectionInspector extends ConsumerWidget {
@@ -947,6 +838,8 @@ class _StorylineCollectionInspector extends ConsumerWidget {
     required this.group,
     required this.collection,
     required this.onClose,
+    required this.related,
+    required this.onFollow,
     required this.onStepCollection,
     required this.onOpenCollection,
     required this.onOpenTimelineEvents,
@@ -956,29 +849,37 @@ class _StorylineCollectionInspector extends ConsumerWidget {
   final StorylineGroup group;
   final LibraryCollection collection;
   final VoidCallback onClose;
+  final List<(StoryCell, bool)> related;
+  final ValueChanged<StoryCell> onFollow;
   final ValueChanged<String> onStepCollection;
   final VoidCallback onOpenCollection;
   final VoidCallback? onOpenFirstStory;
   final ValueChanged<List<String>> onOpenTimelineEvents;
 
+  Iterable<Widget> _relatedButtons({required bool before}) sync* {
+    for (final (cell, isBefore) in related) {
+      if (isBefore != before) continue;
+      yield AppButton(
+        '${before ? '前置' : '后续'} · ${cell.collection.name}',
+        small: true,
+        kind: ButtonKind.quiet,
+        icon: before ? Icons.north_west_sharp : Icons.south_east_sharp,
+        onPressed: () => onFollow(cell),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = ref.watch(themeProvider);
-    final words = ref
-            .watch(collectionWordCountsProvider(Game.arknights))
-            .valueOrNull ??
-        const <String, int>{};
+    final words =
+        ref.watch(collectionWordCountsProvider(Game.arknights)).valueOrNull ??
+            const <String, int>{};
     final timelineIds = ref
             .watch(timelineEventsForCollectionProvider(collection.id))
             .valueOrNull ??
         const <String>[];
-    final thumb = ref
-        .watch(
-          timelineEventThumbProvider(
-            (storyId: collection.firstStory, speaker: null),
-          ),
-        )
-        .valueOrNull;
+    final thumb = storyCover(ref, collection);
 
     final primaries = group.primaryCollections;
     final idx = primaries.indexWhere((c) => c.id == collection.id);
@@ -1006,7 +907,14 @@ class _StorylineCollectionInspector extends ConsumerWidget {
                     color: const Color(0xFF23272E),
                     border: Border.all(color: const Color(0xFFFFFFFF)),
                   ),
-                  child: Image.memory(thumb.bytes, fit: BoxFit.cover),
+                  child: Tooltip(
+                    message: '封面原画：鹰角网络 · 来源：PRTS Wiki',
+                    child: Image(
+                      image: thumb,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 10),
               ],
@@ -1093,6 +1001,7 @@ class _StorylineCollectionInspector extends ConsumerWidget {
         ),
         Expanded(
           child: SingleChildScrollView(
+            key: ValueKey(collection.id),
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1112,6 +1021,7 @@ class _StorylineCollectionInspector extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
+                ..._relatedButtons(before: true),
                 AppButton(
                   '进入故事集',
                   kind: ButtonKind.go,
@@ -1128,6 +1038,7 @@ class _StorylineCollectionInspector extends ConsumerWidget {
                     onPressed: onOpenFirstStory,
                   ),
                 ],
+                ..._relatedButtons(before: false),
                 if (timelineIds.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   AppButton(
@@ -1170,7 +1081,9 @@ class _StorylineCollectionInspector extends ConsumerWidget {
                   builder: (_, pressed) => GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: hasPrev
-                        ? withHaptic(() => onStepCollection(primaries[idx - 1].id))
+                        ? withHaptic(
+                            () => onStepCollection(primaries[idx - 1].id),
+                          )
                         : null,
                     child: SizedBox(
                       width: 48,
@@ -1186,7 +1099,8 @@ class _StorylineCollectionInspector extends ConsumerWidget {
                           child: Icon(
                             Icons.chevron_left_sharp,
                             size: 18,
-                            color: hasPrev ? theme.textPrimary : theme.textMuted,
+                            color:
+                                hasPrev ? theme.textPrimary : theme.textMuted,
                           ),
                         ),
                       ),
@@ -1210,7 +1124,9 @@ class _StorylineCollectionInspector extends ConsumerWidget {
                   builder: (_, pressed) => GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: hasNext
-                        ? withHaptic(() => onStepCollection(primaries[idx + 1].id))
+                        ? withHaptic(
+                            () => onStepCollection(primaries[idx + 1].id),
+                          )
                         : null,
                     child: SizedBox(
                       width: 48,
@@ -1226,7 +1142,8 @@ class _StorylineCollectionInspector extends ConsumerWidget {
                           child: Icon(
                             Icons.chevron_right_sharp,
                             size: 18,
-                            color: hasNext ? theme.textPrimary : theme.textMuted,
+                            color:
+                                hasNext ? theme.textPrimary : theme.textMuted,
                           ),
                         ),
                       ),

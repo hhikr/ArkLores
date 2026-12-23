@@ -18,6 +18,7 @@ import '../../shared/widgets/ef_widgets.dart';
 import '../../shared/widgets/industrial_ui.dart';
 import '../../shared/widgets/page_frame.dart';
 import 'collection_art_page.dart';
+import 'evidence_source.dart';
 import 'library_pages.dart';
 import 'library_widgets.dart';
 import 'story_archives_page.dart';
@@ -162,7 +163,9 @@ class CollectionPage extends ConsumerWidget {
         )
         .firstOrNull;
     final timelineIds = isArknights
-        ? (ref.watch(timelineEventsForCollectionProvider(collectionId)).valueOrNull ??
+        ? (ref
+                .watch(timelineEventsForCollectionProvider(collectionId))
+                .valueOrNull ??
             const <String>[])
         : const <String>[];
     final read = storyList
@@ -210,7 +213,8 @@ class CollectionPage extends ConsumerWidget {
                             if (primaryStoryline != null)
                               AppButton(
                                 '在曲谱中查看',
-                                key: const ValueKey('collection-storyline-link'),
+                                key:
+                                    const ValueKey('collection-storyline-link'),
                                 kind: ButtonKind.quiet,
                                 small: true,
                                 icon: Icons.hub_sharp,
@@ -246,6 +250,12 @@ class CollectionPage extends ConsumerWidget {
                         child: ReadingText(
                           intro,
                           key: const ValueKey('collection-intro'),
+                          source: EvidenceSource(
+                              LibraryRef.record('collection/$collectionId'),
+                              c.name,
+                              'collection',
+                              collectionId: collectionId,
+                              collectionTitle: c.name,),
                           size: 15.5,
                         ),
                       ),

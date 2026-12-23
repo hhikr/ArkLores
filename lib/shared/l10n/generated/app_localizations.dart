@@ -413,7 +413,7 @@ abstract class AppLocalizations {
   /// No description provided for @bookmarksEmpty.
   ///
   /// In en, this message translates to:
-  /// **'No bookmarks yet. Long-press any line in the reader to mark it.'**
+  /// **'No bookmarks yet'**
   String get bookmarksEmpty;
 
   /// No description provided for @bookmarksEmptyDesc.
@@ -2930,6 +2930,24 @@ abstract class AppLocalizations {
   /// **'Continue'**
   String get collectionArtSpoilerGo;
 
+  /// No description provided for @portraitSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Set {n}'**
+  String portraitSet(int n);
+
+  /// No description provided for @portraitTotalLines.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} lines total'**
+  String portraitTotalLines(int n);
+
+  /// No description provided for @portraitUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'{stories} stories · {lines} lines'**
+  String portraitUsage(int stories, int lines);
+
   /// No description provided for @portraitOutfit.
   ///
   /// In en, this message translates to:
@@ -3139,6 +3157,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A removed site'**
   String get bookmarksOtherSite;
+
+  /// No description provided for @graphDefaultMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Default graph view'**
+  String get graphDefaultMode;
+
+  /// No description provided for @graphLandscape.
+  ///
+  /// In en, this message translates to:
+  /// **'Landscape graph'**
+  String get graphLandscape;
+
+  /// No description provided for @graphPortrait.
+  ///
+  /// In en, this message translates to:
+  /// **'Portrait list'**
+  String get graphPortrait;
 
   /// No description provided for @settingsAppearance.
   ///
@@ -3944,6 +3980,18 @@ abstract class AppLocalizations {
   /// **'{count} sets here'**
   String portraitScopeCount(int count);
 
+  /// No description provided for @bookmarkAuthor.
+  ///
+  /// In en, this message translates to:
+  /// **'Note by {name}'**
+  String bookmarkAuthor(String name);
+
+  /// No description provided for @excerptEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Long-press text to add a bookmark.'**
+  String get excerptEmpty;
+
   /// No description provided for @bookmarksStoryEmpty.
   ///
   /// In en, this message translates to:
@@ -4027,6 +4075,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Copied'**
   String get bookmarkCopied;
+
+  /// No description provided for @bookmarkFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Folders'**
+  String get bookmarkFolders;
+
+  /// No description provided for @bookmarkNewFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'New folder'**
+  String get bookmarkNewFolder;
+
+  /// No description provided for @bookmarkFolderName.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder name'**
+  String get bookmarkFolderName;
+
+  /// No description provided for @bookmarkRenameFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename folder'**
+  String get bookmarkRenameFolder;
+
+  /// No description provided for @bookmarkNoFolderNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave unchecked to keep in All only'**
+  String get bookmarkNoFolderNeeded;
+
+  /// No description provided for @bookmarkSourceChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The source changed. Showing your saved excerpt.'**
+  String get bookmarkSourceChanged;
+
+  /// No description provided for @bookmarkDeleteFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete folder'**
+  String get bookmarkDeleteFolder;
+
+  /// No description provided for @bookmarkDeleteFolderConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this folder? All bookmarks will be kept.'**
+  String get bookmarkDeleteFolderConfirm;
+
+  /// No description provided for @bookmarkVoices.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice lines'**
+  String get bookmarkVoices;
+
+  /// No description provided for @bookmarkOtherStories.
+  ///
+  /// In en, this message translates to:
+  /// **'Other stories'**
+  String get bookmarkOtherStories;
+
+  /// No description provided for @bookmarkOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other sources'**
+  String get bookmarkOther;
+
+  /// No description provided for @bookmarkLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get bookmarkLoadMore;
 
   /// No description provided for @bookmarkSearchHint.
   ///

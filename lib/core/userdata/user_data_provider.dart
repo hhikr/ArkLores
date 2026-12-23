@@ -54,7 +54,13 @@ final bookmarkCountProvider = FutureProvider.autoDispose<int>((ref) async {
   return store.bookmarkCount();
 });
 
-/// All saved line bookmarks, newest updated first.
+final bookmarkFoldersProvider =
+    FutureProvider.autoDispose<List<BookmarkFolder>>((ref) async {
+  final store = await ref.watch(userDataStoreProvider.future);
+  return store.bookmarkFolders();
+});
+
+/// All saved bookmarks, newest added first.
 final allBookmarksProvider =
     FutureProvider.autoDispose<List<BookmarkEntry>>((ref) async {
   final store = await ref.watch(userDataStoreProvider.future);
@@ -72,6 +78,7 @@ final storyBookmarksProvider = FutureProvider.autoDispose
 void invalidateBookmarks(WidgetRef ref, [String? storyId]) {
   ref
     ..invalidate(bookmarkCountProvider)
+    ..invalidate(bookmarkFoldersProvider)
     ..invalidate(allBookmarksProvider);
   if (storyId != null) {
     ref.invalidate(storyBookmarksProvider(storyId));

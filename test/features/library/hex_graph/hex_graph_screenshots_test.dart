@@ -8,8 +8,10 @@ import 'package:arklores/core/library/library_queries.dart';
 import 'package:arklores/core/library/portrait_provider.dart';
 import 'package:arklores/features/library/collection_page.dart';
 import 'package:arklores/features/library/entry_page.dart';
+import 'package:arklores/features/library/hex_graph/hex_graph_viewport.dart';
 import 'package:arklores/features/library/operator_page.dart';
 import 'package:arklores/features/library/story_archives_page.dart';
+import 'package:arklores/features/library/story_cover.dart';
 import 'package:arklores/features/library/terra_timeline_page.dart';
 import 'package:arklores/main.dart' show appRouteObserver, buildAppTheme;
 import 'package:arklores/shared/l10n/generated/app_localizations.dart';
@@ -114,32 +116,48 @@ void main() {
   );
 
   final storylines = <StorylineGroup>[
-    const StorylineGroup(
+    StorylineGroup(
       id: 'main_line',
       name: '为了明日',
       type: 'CONTINUE',
       sortOrder: 1,
       nodes: [
-        StorylineNode(
+        const StorylineNode(
           locationId: 'm0',
           collection: cMain0,
           nodeType: 'STORY_SET',
           storySetType: 'MAINLINE',
           sortOrder: 1,
         ),
-        StorylineNode(
+        for (final (index, title) in const [
+          '黑暗时代·下', '异卵同生', '二次呼吸', '急性衰竭', '靶向药物', '局部坏死',
+        ].indexed)
+          StorylineNode(
+            locationId: 'm${index + 1}',
+            collection: LibraryCollection(
+              id: 'main_${index + 1}',
+              kind: 'main',
+              name: title,
+              stories: 12,
+              others: 0,
+            ),
+            nodeType: 'STORY_SET',
+            storySetType: 'MAINLINE',
+            sortOrder: index + 2,
+          ),
+        const StorylineNode(
           locationId: 'm_b1',
           collection: cDarknights,
           nodeType: 'BEFORE',
           storySetType: 'SS',
-          sortOrder: 2,
+          sortOrder: 8,
         ),
-        StorylineNode(
+        const StorylineNode(
           locationId: 'm7',
           collection: cMain7,
           nodeType: 'STORY_SET',
           storySetType: 'MAINLINE',
-          sortOrder: 3,
+          sortOrder: 9,
         ),
       ],
     ),
@@ -510,13 +528,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('collection-storyline-link')));
     await tester.pumpAndSettle();
     expect(
-      find.byKey(const ValueKey('storylines-micro-viewport-ssLine_1')),
+      find.byKey(const ValueKey('storylines-map')),
       findsOneWidget,
     );
 
-    // Pop back (close drawer -> exit micro -> pop StoryMovementsPage)
-    await tester.tap(find.byTooltip('返回'));
-    await tester.pumpAndSettle();
+    // Close inspector and pop the single map.
     await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('返回'));
@@ -582,18 +598,83 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('macro-cluster-1097 年')));
     await tester.pumpAndSettle();
     await shoot(tester, 'hex_timeline_micro');
+    await tester.tap(find.byTooltip('调节缩放'));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'hex_timeline_zoom');
+    await tester.tap(find.byTooltip('收起缩放条'));
+    await tester.pumpAndSettle();
 
     // 3. Timeline Inspector Drawer (open event timeline/1097_1)
     await tester.tap(find.byKey(const ValueKey('micro-node-timeline/1097_1')));
     await tester.pumpAndSettle();
     await shoot(tester, 'hex_timeline_drawer');
 
-    // 4. Macro Storylines
+    await tester.tap(find.byTooltip('关闭详情'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('切换竖屏列表'));
+    tester.view.physicalSize = const Size(824, 1830);
+    await tester.pumpAndSettle();
+    await shoot(tester, 'hex_timeline_portrait');
+    tester.view.physicalSize = const Size(1830, 824);
+
+    // 4. Shared story rows
     await tester.pumpWidget(buildApp(const StoryMovementsPage()));
+    await tester.runAsync(() async {
+      final context = tester.element(find.byType(StoryMovementsPage));
+      final assets = await ProviderScope.containerOf(context, listen: false)
+          .read(storyCoverAssetsProvider.future);
+      for (final group in storylines) {
+        for (final c in group.primaryCollections) {
+          final path = storyCoverPath(c);
+          expect(assets, contains(path));
+          await precacheImage(
+            ResizeImage.resizeIfNeeded(256, null, AssetImage(path)),
+            context,
+          );
+        }
+      }
+    });
     await tester.pumpAndSettle();
     await shoot(tester, 'hex_storylines_macro');
+    final camera = tester.widget<HexGraphViewport>(
+      find.byKey(const ValueKey('storylines-map')),
+    ).camera;
+    final original = camera.translation;
+    final zoom = camera.scale;
+    const viewport = Size(915, 412);
+    camera.jumpTo(
+      camera.screenToWorld(viewport.center(Offset.zero)), viewport, scale: 0.35,
+    );
+    await tester.pumpAndSettle();
+    final label = tester.getRect(find.byKey(const ValueKey('story-row-ssLine_1')));
+    final card = tester.getRect(find.byKey(const ValueKey('story-card-ssLine_1-act11d0')));
+    expect(card.left - label.right, inInclusiveRange(0, 15));
+    await shoot(tester, 'hex_storylines_35');
+    camera.setTransform(translation: original, scale: zoom);
+    await tester.pumpAndSettle();
 
-    // 5. Micro Storylines (drill into 方舟 + select 生于黑夜)
+    expect(find.text('生于黑夜'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('story-card-ssLine_1-act11d0')));
+    await tester.pumpAndSettle();
+    expect(find.text('前置 · 黑暗时代·上'), findsOneWidget);
+    expect(find.text('后续 · 苦难摇篮'), findsOneWidget);
+    double buttonY(String label) => tester.getCenter(find.text(label)).dy;
+    expect(buttonY('前置 · 黑暗时代·上'), lessThan(buttonY('进入故事集')));
+    expect(buttonY('后续 · 苦难摇篮'), greaterThan(buttonY('进入故事集')));
+    await tester.tap(find.text('后续 · 苦难摇篮'));
+    await tester.pumpAndSettle();
+    expect(buttonY('前置 · 生于黑夜'), lessThan(buttonY('进入故事集')));
+    expect(buttonY('前置 · 孤星'), lessThan(buttonY('进入故事集')));
+    await tester.tap(find.text('前置 · 生于黑夜'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('前置 · 黑暗时代·上'));
+    await tester.pumpAndSettle();
+    expect(find.text('后续 · 生于黑夜'), findsOneWidget);
+    expect(find.textContaining('前置 · '), findsNothing);
+    expect(buttonY('后续 · 生于黑夜'), greaterThan(buttonY('进入故事集')));
+    expect(tester.takeException(), isNull);
+
+    // 5. Direct collection focus in the same graph
     await tester.pumpWidget(
       buildApp(
         const StoryMovementsPage(

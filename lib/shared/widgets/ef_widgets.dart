@@ -452,41 +452,20 @@ class EmptyState extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = ref.watch(themeProvider);
-    return Container(
-      decoration: BoxDecoration(border: Border.all(color: theme.divider)),
-      child: Hatch(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                color: theme.bgPrimary,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (title != null) ...[
-                      Text(
-                        title!,
-                        textAlign: TextAlign.center,
-                        style: theme.heading(16),
-                      ),
-                      const SizedBox(height: 4),
-                    ],
-                    Text(
-                      text,
-                      textAlign: TextAlign.center,
-                      style: theme.text(14, color: theme.textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-              if (action != null) ...[const SizedBox(height: 14), action!],
-            ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (title != null)
+            Text(title!, textAlign: TextAlign.center, style: theme.heading(16)),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: theme.text(14, color: theme.textSecondary),
           ),
-        ),
+          if (action != null) ...[const SizedBox(height: 14), action!],
+        ],
       ),
     );
   }
@@ -628,7 +607,7 @@ class InkPanel extends ConsumerWidget {
 }
 
 /// A short message at the bottom of the screen: a dark bar with an accent
-/// flag, one sentence, gone after two seconds.
+/// flag, one sentence, with an explicit dismiss button.
 void showToast(
   BuildContext context,
   String text, {
@@ -638,7 +617,7 @@ void showToast(
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
   messenger
-    ..hideCurrentSnackBar()
+    ..removeCurrentSnackBar()
     ..showSnackBar(toastBar(context, text, action: action, duration: duration));
 }
 
@@ -653,7 +632,10 @@ SnackBar toastBar(
     behavior: SnackBarBehavior.floating,
     backgroundColor: const Color(0xFF161616),
     elevation: 0,
-    duration: action == null ? duration : const Duration(seconds: 4),
+    persist: false,
+    showCloseIcon: true,
+    closeIconColor: AppThemeTokens.closeOnDark,
+    duration: action == null ? duration : const Duration(milliseconds: 2500),
     padding: EdgeInsets.zero,
     margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
     shape: const RoundedRectangleBorder(),

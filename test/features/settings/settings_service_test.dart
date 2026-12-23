@@ -26,6 +26,17 @@ void main() {
     return SettingsService();
   }
 
+  test('graph orientation defaults are independent and persist across launches', () async {
+    expect(await service.loadGraphLandscape(GraphPage.timeline), isTrue);
+    await service.saveGraphLandscape(GraphPage.timeline, false);
+    expect(await SettingsService().loadGraphLandscape(GraphPage.timeline), isFalse);
+    expect(await SettingsService().loadGraphLandscape(GraphPage.storylines), isTrue);
+    await service.saveGraphLandscape(GraphPage.storylines, false);
+    await service.saveGraphLandscape(GraphPage.timeline, true);
+    expect(await SettingsService().loadGraphLandscape(GraphPage.storylines), isFalse);
+    expect(await SettingsService().loadGraphLandscape(GraphPage.timeline), isTrue);
+  });
+
   test('story art pages open folded unless changed', () async {
     expect(await service.loadStoryArtFolded(), isTrue);
     final container = ProviderContainer(overrides: [

@@ -97,13 +97,13 @@ void main() {
       'SystemUiMode.immersiveSticky',
     );
 
-    // Toggle to portrait fallback -> restores unlocked [] + edgeToEdge
+    // Toggle to portrait fallback -> request portrait even when auto-rotate is on
     calls.clear();
     setHostState(() => landscape = false);
     await tester.pump();
     expect(
       calls.where((c) => c.$1 == 'SystemChrome.setPreferredOrientations').last.$2,
-      isEmpty,
+      ['DeviceOrientation.portraitUp'],
     );
 
     // Dispose restores unlocked [] + edgeToEdge

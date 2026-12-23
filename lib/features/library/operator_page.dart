@@ -107,8 +107,8 @@ class OperatorPage extends ConsumerWidget {
         child: CustomScrollView(
           slivers: [
             SliverPadding(
-              padding:
-                  pagePadding(context, const EdgeInsets.fromLTRB(16, 0, 16, 32)),
+              padding: pagePadding(
+                  context, const EdgeInsets.fromLTRB(16, 0, 16, 32),),
               sliver: SliverMainAxisGroup(
                 slivers: [
                   SliverList.list(
@@ -147,7 +147,7 @@ class OperatorPage extends ConsumerWidget {
                       ],
                     ],
                   ),
-                  for (final b in blocks)
+                  for (final (i, b) in blocks.indexed)
                     EntryPage.textSliver(
                       theme,
                       e,
@@ -155,6 +155,7 @@ class OperatorPage extends ConsumerWidget {
                       ref.watch(nicknameProvider),
                       padding: EdgeInsets.zero,
                       focusSection: focusSection,
+                      occurrence: EntryPage.occurrence(blocks, i),
                     ),
                   SliverList.list(
                     children: [
@@ -273,7 +274,8 @@ class OperatorPage extends ConsumerWidget {
       children: [
         Row(
           children: [
-            Icon(shelfIcon(operatorShelf), color: theme.textSecondary, size: 18),
+            Icon(shelfIcon(operatorShelf),
+                color: theme.textSecondary, size: 18,),
             const SizedBox(width: 6),
             Text(
               context.t.shelfMemory,

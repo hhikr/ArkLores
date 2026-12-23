@@ -185,12 +185,15 @@ class _PortraitSheetState extends ConsumerState<PortraitSheet> {
     }
     final portraits = all.length + (lead != null && !known ? 1 : 0);
     final several = portraits > 1;
+    final numbers = {for (final (i,g) in all.indexed) g.groupId: i+1};
+    String? setName(String id) => several
+        ? t.portraitSet(numbers[id] ?? portraits)
+        : null;
     Widget outfits(SpeakerGroup g) => _PortraitOutfits(
           key: ValueKey('portrait-outfits-${g.groupId}'),
           groupId: g.groupId,
-          caption: several
-              ? '${t.portraitLines(g.lines)} / ${t.portraitStories(g.stories)}'
-              : null,
+          speaker: speaker,
+          caption: setName(g.groupId),
           selected: shown,
           onSelect: select,
         );
@@ -201,6 +204,8 @@ class _PortraitSheetState extends ConsumerState<PortraitSheet> {
         _PortraitOutfits(
           key: ValueKey('portrait-outfits-$lead'),
           groupId: lead,
+          speaker: speaker,
+          caption: setName(lead),
           selected: shown,
           onSelect: select,
         ),
@@ -232,9 +237,8 @@ class _PortraitSheetState extends ConsumerState<PortraitSheet> {
       if (passingOpen)
         for (final g in passing) outfits(g),
     ];
-    // Folded: the first portrait's row of the outfit in view.
-    final firstGroup =
-        lead != null && !known ? lead : main.firstOrNull?.groupId;
+    // Keep the active outfit visible when collapsing after changing sets.
+    final firstGroup = parsed?.group ?? lead ?? main.firstOrNull?.groupId;
     final firstRows = firstGroup == null
         ? 0
         : {
@@ -324,8 +328,9 @@ class _PortraitSheetState extends ConsumerState<PortraitSheet> {
                   const SizedBox(height: 20)
                 else
                   FactsRow([
-                    if (name != null) t.portraitLines(name.lines),
-                    if (data != null) t.portraitSprites(data.sprites),
+                    if (name != null) t.portraitTotalLines(name.lines),
+                    if (parsed != null && several) setName(parsed.group)!,
+                    if (!several && data != null) t.portraitSprites(data.sprites),
                     if (parsed != null)
                       t.portraitFaceBody(parsed.face, parsed.body),
                   ]),
@@ -412,6 +417,8 @@ class _PortraitSheetState extends ConsumerState<PortraitSheet> {
                       _PortraitOutfits(
                         key: ValueKey('portrait-outfits-folded-$firstGroup'),
                         groupId: firstGroup,
+                        speaker: speaker,
+                        caption: setName(firstGroup),
                         selected: shown,
                         onSelect: select,
                         onlyRowInView: true,
@@ -464,22 +471,24 @@ class _PortraitSheetState extends ConsumerState<PortraitSheet> {
 }
 
 /// One portrait's sprites: a row for each outfit, its expressions side by
-/// side. With one outfit the row needs no name.
+/// side. Each row owns its usage counts.
 class _PortraitOutfits extends ConsumerWidget {
   const _PortraitOutfits({
     super.key,
     required this.groupId,
+    required this.speaker,
     this.caption,
     required this.selected,
     required this.onSelect,
     this.onlyRowInView = false,
   });
   final String groupId;
+  final String speaker;
   final String? caption;
   final String? selected;
   final ValueChanged<String> onSelect;
 
-  /// Only the row of the outfit shown above (or the first), unnamed.
+  /// Only the row of the outfit shown above (or the first).
   final bool onlyRowInView;
 
   @override
@@ -499,28 +508,31 @@ class _PortraitOutfits extends ConsumerWidget {
       );
       outfits = {row.key: row.value};
     }
-    final caption = this.caption;
+    final usage = ref.watch(portraitOutfitUsageProvider(
+      (speaker: speaker, groupId: groupId),
+    ),).valueOrNull;
+    final t = context.t;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (caption != null)
-          Container(
-            margin: const EdgeInsets.only(top: 8),
-            padding: const EdgeInsets.only(top: 8),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: theme.divider)),
-            ),
-            child: Text(caption, style: theme.field(size: 12)),
-          ),
         for (final outfit in outfits.entries) ...[
-          if (outfits.length > 1)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                context.t.portraitOutfit(outfit.key),
-                style: theme.ui(12, color: theme.textSecondary),
-              ),
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Wrap(
+              spacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  [if (caption != null) caption!, t.portraitOutfit(outfit.key)].join(' · '),
+                  style: theme.ui(12, color: outfit.value.contains(selected)
+                      ? theme.accentText : theme.textSecondary,),
+                ),
+                if (usage?[outfit.key] case final stats?)
+                  Text(t.portraitUsage(stats.stories, stats.lines), style: theme.field(size: 12)),
+              ],
             ),
+          ),
           _OutfitRow(
             key: ValueKey('portrait-outfit-$groupId-${outfit.key}'),
             sprites: outfit.value,

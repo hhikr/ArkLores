@@ -55,6 +55,10 @@ void main() {
       }
     }
     expect(await portraitSprites(db, 'g'), ['g#2\$1', 'g#1\$2']);
+    expect(await portraitOutfitUsage(db, '甲乙', 'g'), {
+      1: (lines: 2, stories: 2),
+      2: (lines: 2, stories: 2),
+    });
     final rows = await portraitStories(db, ' 甲乙 ', 'g');
     expect(rows.map((r) => r.storyId), ['early', 'late']);
     expect(rows.map((r) => r.firstLine), [1, 1]);

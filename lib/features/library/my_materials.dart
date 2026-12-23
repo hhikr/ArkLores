@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/library/library_provider.dart';
 import '../../core/materials/material_provider.dart';
+import '../../core/userdata/library_ref.dart';
 import '../../core/userdata/user_data_provider.dart';
 import '../../shared/l10n/l10n.dart';
 import '../../shared/providers/theme_provider.dart';
@@ -10,6 +11,7 @@ import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/ef_widgets.dart';
 import '../../shared/widgets/page_frame.dart';
 import '../../shared/widgets/smooth_page_route.dart';
+import 'evidence_source.dart';
 import 'library_widgets.dart';
 import 'reading_text.dart';
 
@@ -101,7 +103,9 @@ class MyMaterialPage extends ConsumerWidget {
                 ]),
                 const SizedBox(height: 18),
                 // Read like the other texts: the reading font, no frame.
-                ReadingText(m.body),
+                ReadingText(m.body,
+                    source: EvidenceSource(
+                        LibraryRef.user(id), m.title, 'material',),),
                 const SizedBox(height: 16),
               ],
             ),

@@ -70,7 +70,7 @@ const _enemy = LibraryEntry(
   rawId: 'e1',
 );
 
-List<Override> overrides(MemoryUserStore store) => [
+List<Override> overrides(MemoryUserStore store,{List<EntryTextBlock>? entryTexts}) => [
       materialLibraryProvider
           .overrideWith((ref) => MemoryMaterialLibrary(ref, store)),
       userDataStoreProvider.overrideWith((ref) async => store),
@@ -265,7 +265,7 @@ List<Override> overrides(MemoryUserStore store) => [
         ],
       ),
       entryTextsProvider.overrideWith(
-        (ref, entry) async => const [
+        (ref, entry) async => entryTexts ?? const [
           EntryTextBlock(
             title: '深池侦察犬',
             content: '深池里训练出来的猎犬，嗅觉敏锐，常被放出来探路。'

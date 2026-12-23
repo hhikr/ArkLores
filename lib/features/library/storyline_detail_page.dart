@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -13,6 +12,7 @@ import '../../shared/l10n/l10n.dart';
 import '../../shared/providers/theme_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/theme/cut_border.dart';
+import '../../shared/widgets/ef_widgets.dart';
 import '../../shared/widgets/press_feedback.dart';
 import 'library_pages.dart';
 import 'library_widgets.dart';
@@ -22,7 +22,9 @@ import 'library_widgets.dart';
 /// continuous tactical timeline canvas with consistent horizontal leads and
 /// prequel/sequel branch connectors.
 class StorylineDetailPage extends ConsumerWidget {
-  const StorylineDetailPage({super.key, required this.group});
+  const StorylineDetailPage({super.key, required this.group, this.onShowGraph});
+
+  final VoidCallback? onShowGraph;
 
   final StorylineGroup group;
 
@@ -91,6 +93,14 @@ class StorylineDetailPage extends ConsumerWidget {
 
     return LibraryScaffold(
       title: title,
+      actions: [
+        if (onShowGraph != null)
+          SquareIconButton(
+            icon: Icons.screen_rotation_sharp,
+            tooltip: '切换横屏图谱',
+            onPressed: onShowGraph!,
+          ),
+      ],
       body: SingleChildScrollView(
         key: const ValueKey('storyline-detail-list'),
         padding: EdgeInsets.fromLTRB(
@@ -141,8 +151,6 @@ class StorylineDetailPage extends ConsumerWidget {
                 ],
                 isContinuous: group.isContinuous,
                 traceColor: theme.trace,
-                accentTextColor:
-                    theme.isDark ? Colors.white : theme.accentPrimary,
                 branchColor: theme.cardBorder,
                 dividerColor: theme.divider,
                 surfaceColor: theme.bgPrimary,
@@ -341,11 +349,6 @@ class _PrimaryCard extends StatelessWidget {
                               ],
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          Icon(
-                            Icons.chevron_right_sharp,
-                            color: theme.textMuted,
-                          ),
                         ],
                       ),
                     ),
@@ -441,12 +444,6 @@ class _AttachedCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.chevron_right_sharp,
-                        size: 18,
-                        color: theme.textMuted,
-                      ),
                     ],
                   ),
                 ),
@@ -467,7 +464,6 @@ class _StorylineTrackCanvas extends MultiChildRenderObjectWidget {
     required this.specs,
     required this.isContinuous,
     required this.traceColor,
-    required this.accentTextColor,
     required this.branchColor,
     required this.dividerColor,
     required this.surfaceColor,
@@ -477,7 +473,6 @@ class _StorylineTrackCanvas extends MultiChildRenderObjectWidget {
   final List<_TrackSlotData> specs;
   final bool isContinuous;
   final Color traceColor;
-  final Color accentTextColor;
   final Color branchColor;
   final Color dividerColor;
   final Color surfaceColor;
@@ -488,7 +483,6 @@ class _StorylineTrackCanvas extends MultiChildRenderObjectWidget {
         specs: specs,
         isContinuous: isContinuous,
         traceColor: traceColor,
-        accentTextColor: accentTextColor,
         branchColor: branchColor,
         dividerColor: dividerColor,
         surfaceColor: surfaceColor,
@@ -503,7 +497,6 @@ class _StorylineTrackCanvas extends MultiChildRenderObjectWidget {
       ..specs = specs
       ..isContinuous = isContinuous
       ..traceColor = traceColor
-      ..accentTextColor = accentTextColor
       ..branchColor = branchColor
       ..dividerColor = dividerColor
       ..surfaceColor = surfaceColor;
@@ -520,14 +513,12 @@ class _RenderStorylineTrack extends RenderBox
     required List<_TrackSlotData> specs,
     required bool isContinuous,
     required Color traceColor,
-    required Color accentTextColor,
     required Color branchColor,
     required Color dividerColor,
     required Color surfaceColor,
   })  : _specs = specs,
         _isContinuous = isContinuous,
         _traceColor = traceColor,
-        _accentTextColor = accentTextColor,
         _branchColor = branchColor,
         _dividerColor = dividerColor,
         _surfaceColor = surfaceColor;
@@ -554,13 +545,6 @@ class _RenderStorylineTrack extends RenderBox
   set traceColor(Color v) {
     if (_traceColor == v) return;
     _traceColor = v;
-    markNeedsPaint();
-  }
-
-  Color _accentTextColor;
-  set accentTextColor(Color v) {
-    if (_accentTextColor == v) return;
-    _accentTextColor = v;
     markNeedsPaint();
   }
 
@@ -694,58 +678,13 @@ class _RenderStorylineTrack extends RenderBox
       final endY = clusterPrimaryY[sortedClusters.last]!;
 
       if (endY > startY + 1) {
-        // 2a. Recessed tactical track bed & telemetry ticks.
         canvas.drawLine(
           Offset(_railX, startY),
           Offset(_railX, endY),
           Paint()
-            ..color = _traceColor.withValues(alpha: 0.16)
-            ..strokeWidth = 6
-            ..style = PaintingStyle.stroke,
+            ..color = _traceColor
+            ..strokeWidth = 1.6,
         );
-        final tickPaint = Paint()
-          ..color = _traceColor.withValues(alpha: 0.30)
-          ..strokeWidth = 1;
-        for (var ty = startY + 14; ty < endY - 10; ty += 16) {
-          canvas.drawLine(
-            Offset(_railX - 4, ty),
-            Offset(_railX + 4, ty),
-            tickPaint,
-          );
-        }
-
-        // 2b. Core spine with crisp directional gradient.
-        final shader = ui.Gradient.linear(
-          Offset(_railX, startY),
-          Offset(_railX, endY),
-          [_traceColor, _accentTextColor.withValues(alpha: 0.9), _traceColor],
-          const [0.0, 0.5, 1.0],
-        );
-        canvas.drawLine(
-          Offset(_railX, startY),
-          Offset(_railX, endY),
-          Paint()
-            ..shader = shader
-            ..strokeWidth = 2.4
-            ..style = PaintingStyle.stroke,
-        );
-
-        // 2c. Directional chevrons along the spine between consecutive primary nodes.
-        for (var k = 0; k < sortedClusters.length - 1; k++) {
-          final y1 = clusterPrimaryY[sortedClusters[k]]!;
-          final y2 = clusterPrimaryY[sortedClusters[k + 1]]!;
-          if (y2 - y1 < 36) continue;
-          final mid = (y1 + y2) / 2;
-          final chevronPaint = Paint()
-            ..color = _accentTextColor
-            ..strokeWidth = 1.8
-            ..style = PaintingStyle.stroke;
-          final path = Path()
-            ..moveTo(_railX - 4, mid - 3.5)
-            ..lineTo(_railX, mid + 1)
-            ..lineTo(_railX + 4, mid - 3.5);
-          canvas.drawPath(path, chevronPaint);
-        }
       }
     }
 

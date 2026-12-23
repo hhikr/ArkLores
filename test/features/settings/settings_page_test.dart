@@ -133,6 +133,8 @@ void main() {
         .tap(find.byKey(const ValueKey('settings-category-appearance')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('settings-theme')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-graph-timeline')), findsNothing);
+    expect(find.byKey(const ValueKey('settings-graph-storylines')), findsNothing);
     await tester.tap(find.text('日间'));
     await tester.pumpAndSettle();
 
@@ -142,6 +144,35 @@ void main() {
       container.read(themeProvider.notifier).currentTheme,
       AppTheme.endfield,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('profile groups both independent graph mode controls', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_testApp(locale: const Locale('zh')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-category-profile')));
+    await tester.pumpAndSettle();
+    expect(find.text('图谱默认显示方式'), findsOneWidget);
+    final timeline = find.byKey(const ValueKey('settings-graph-timeline'));
+    final storylines = find.byKey(const ValueKey('settings-graph-storylines'));
+    expect(tester.getTopLeft(timeline).dy, lessThan(tester.getTopLeft(storylines).dy));
+    for (final row in [timeline, storylines]) {
+      final portrait = find.descendant(of: row, matching: find.text('竖屏列表'));
+      await tester.ensureVisible(portrait);
+      if (row == timeline) {
+        await tester.tap(portrait);
+      } else {
+        final landscape = find.descendant(of: row, matching: find.text('横屏图谱'));
+        await tester.drag(landscape, tester.getCenter(portrait) - tester.getCenter(landscape));
+      }
+      await tester.pumpAndSettle();
+      expect(await SettingsService().loadGraphLandscape(GraphPage.timeline), isFalse);
+      expect(await SettingsService().loadGraphLandscape(GraphPage.storylines), row == timeline);
+    }
     expect(tester.takeException(), isNull);
   });
 

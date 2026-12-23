@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import '../../../shared/theme/motion.dart';
 import 'hex_graph_painters.dart';
 
+const minGraphScale = 0.35;
+const maxGraphScale = 3.5;
+
 /// Camera controller for 2D pan/zoom over a hexagonal graph canvas.
 ///
 /// Screen coordinates map from world coordinates as:
@@ -20,6 +23,11 @@ class HexGraphCameraController extends ChangeNotifier {
   double _scale;
   AnimationController? _anim;
 
+  /// A pinned row header can limit rightward panning in overview mode.
+  double? maxPanX;
+  Offset _limitPan(Offset value) =>
+      Offset(math.min(value.dx, maxPanX ?? double.infinity), value.dy);
+
   Offset get translation => _translation;
   double get scale => _scale;
 
@@ -27,11 +35,12 @@ class HexGraphCameraController extends ChangeNotifier {
     ..translateByDouble(_translation.dx, _translation.dy, 0.0, 1.0)
     ..scaleByDouble(_scale, _scale, 1.0, 1.0);
 
-  Offset worldToScreen(Offset world) =>
-      Offset(world.dx * _scale + _translation.dx, world.dy * _scale + _translation.dy);
+  Offset worldToScreen(Offset world) => Offset(
+      world.dx * _scale + _translation.dx, world.dy * _scale + _translation.dy,);
 
-  Offset screenToWorld(Offset screen) =>
-      Offset((screen.dx - _translation.dx) / _scale, (screen.dy - _translation.dy) / _scale);
+  Offset screenToWorld(Offset screen) => Offset(
+      (screen.dx - _translation.dx) / _scale,
+      (screen.dy - _translation.dy) / _scale,);
 
   Rect visibleWorldRect(Size viewport, {double margin = 0}) {
     final tl = screenToWorld(Offset(-margin, -margin));
@@ -43,7 +52,7 @@ class HexGraphCameraController extends ChangeNotifier {
 
   void setTransform({required Offset translation, required double scale}) {
     _stopAnim();
-    _translation = translation;
+    _translation = _limitPan(translation);
     _scale = scale;
     notifyListeners();
   }
@@ -57,10 +66,10 @@ class HexGraphCameraController extends ChangeNotifier {
     _stopAnim();
     final targetScale = scale ?? _scale;
     _scale = targetScale;
-    _translation = Offset(
+    _translation = _limitPan(Offset(
       viewport.width * leftBiasFraction - worldCenter.dx * targetScale,
       viewport.height * 0.5 - worldCenter.dy * targetScale,
-    );
+    ),);
     notifyListeners();
   }
 
@@ -114,7 +123,7 @@ class HexGraphCameraController extends ChangeNotifier {
       extraRightPad: extraRightPad,
     );
     _animateRaw(
-      targetTranslation: clamped,
+      targetTranslation: _limitPan(clamped),
       targetScale: _scale,
       vsync: vsync,
       duration: duration,
@@ -164,7 +173,8 @@ class HexGraphCameraController extends ChangeNotifier {
     final scaledH = worldSize.height * s;
     const padX = 140.0;
     const padY = 90.0;
-    final minX = math.min(padX, viewport.width - extraRightPad - scaledW - padX);
+    final minX =
+        math.min(padX, viewport.width - extraRightPad - scaledW - padX);
     final maxX = math.max(padX, viewport.width - scaledW + padX);
     final minY = math.min(padY, viewport.height - scaledH - padY);
     final maxY = math.max(padY, viewport.height - scaledH + padY);
@@ -197,10 +207,11 @@ class HexGraphViewport extends StatefulWidget {
     required this.worldPainter,
     required this.itemBounds,
     required this.itemBuilder,
-    this.minScale = 0.65,
-    this.maxScale = 1.8,
-    this.zoomOutThreshold,
-    this.onZoomOutToMacro,
+    this.minScale = minGraphScale,
+    this.maxScale = maxGraphScale,
+    this.foreground,
+    this.revealNodes = false,
+    this.onRotate,
     this.onTapBlank,
     this.onDoubleTapReset,
     this.cullMargin = 160.0,
@@ -216,8 +227,9 @@ class HexGraphViewport extends StatefulWidget {
   final Widget Function(BuildContext context, int index) itemBuilder;
   final double minScale;
   final double maxScale;
-  final double? zoomOutThreshold;
-  final VoidCallback? onZoomOutToMacro;
+  final Widget? foreground;
+  final bool revealNodes;
+  final VoidCallback? onRotate;
   final VoidCallback? onTapBlank;
   final VoidCallback? onDoubleTapReset;
   final double cullMargin;
@@ -235,6 +247,46 @@ class _HexGraphViewportState extends State<HexGraphViewport>
   bool _ignoreEdgeGesture = false;
   DateTime? _lastTapAt;
   Offset? _lastTapPos;
+
+  late final _reveal = AnimationController(vsync: this);
+  Size? _previousSize;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.revealNodes || Motion.reduced(context)) {
+      _reveal.value = 1;
+    } else if (_reveal.isDismissed) {
+      _reveal.duration = Motion.shutter;
+      _reveal.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _reveal.dispose();
+    super.dispose();
+  }
+
+  Widget _node(BuildContext context, int i, Size viewport) {
+    final child = widget.itemBuilder(context, i);
+    if (_reveal.isCompleted) return child;
+    final point = widget.camera.worldToScreen(widget.itemBounds[i].center);
+    final distance = (point - viewport.center(Offset.zero)).distance;
+    final delay = (distance / viewport.longestSide).clamp(0.0, 0.48);
+    final progress = _reveal.drive(
+      CurveTween(
+        curve: Interval(delay, delay + 0.52, curve: Motion.ease),
+      ),
+    );
+    return FadeTransition(
+      opacity: progress,
+      child: ScaleTransition(
+        scale: progress.drive(Tween(begin: 0.72, end: 1.0)),
+        child: child,
+      ),
+    );
+  }
 
   void _handleTap(Offset pos, Size viewport) {
     final now = DateTime.now();
@@ -270,6 +322,23 @@ class _HexGraphViewportState extends State<HexGraphViewport>
     return LayoutBuilder(
       builder: (context, constraints) {
         final viewport = Size(constraints.maxWidth, constraints.maxHeight);
+        final previous = _previousSize;
+        _previousSize = viewport;
+        if (previous != null && previous != viewport) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || _previousSize != viewport) return;
+            if ((previous.aspectRatio > 1) != (viewport.aspectRatio > 1) &&
+                widget.onRotate != null) {
+              widget.onRotate!();
+              return;
+            }
+            final bias = widget.extraRightPad > 0 ? 0.30 : 0.50;
+            final focal = widget.camera.screenToWorld(
+              Offset(previous.width * bias, previous.height * 0.5),
+            );
+            widget.camera.jumpTo(focal, viewport, leftBiasFraction: bias);
+          });
+        }
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (details) => _handleTap(details.localPosition, viewport),
@@ -286,8 +355,7 @@ class _HexGraphViewportState extends State<HexGraphViewport>
             if (_ignoreEdgeGesture) return;
             final nextScale = (_startScale * details.scale)
                 .clamp(widget.minScale, widget.maxScale);
-            final worldFocal =
-                (_startFocal - _startTranslation) / _startScale;
+            final worldFocal = (_startFocal - _startTranslation) / _startScale;
             final rawTranslation =
                 details.localFocalPoint - worldFocal * nextScale;
             final clamped = HexGraphCameraController.clampTranslation(
@@ -304,13 +372,6 @@ class _HexGraphViewportState extends State<HexGraphViewport>
           },
           onScaleEnd: (details) {
             if (_ignoreEdgeGesture) return;
-            final threshold = widget.zoomOutThreshold;
-            if (threshold != null &&
-                widget.onZoomOutToMacro != null &&
-                widget.camera.scale <= threshold) {
-              widget.onZoomOutToMacro!();
-              return;
-            }
             final v = details.velocity.pixelsPerSecond;
             if (v.distance > 120) {
               final coast = Offset(
@@ -342,37 +403,41 @@ class _HexGraphViewportState extends State<HexGraphViewport>
                     RepaintBoundary(
                       child: CustomPaint(
                         painter: HexDotPaperBackdrop(
+                          scale: widget.camera.scale,
                           radius: widget.hexRadius * widget.camera.scale,
                           origin: widget.camera.worldToScreen(widget.hexOrigin),
                         ),
                       ),
                     ),
                     // Layer 2: World-space vector edges + culled node widgets
-                    Transform(
-                      transform: widget.camera.matrix,
-                      alignment: Alignment.topLeft,
-                      child: SizedBox(
-                        width: widget.worldSize.width,
-                        height: widget.worldSize.height,
+                    // Tight viewport constraints would truncate both routing and hit tests.
+                    Positioned.fromRect(
+                      rect: Offset.zero & widget.worldSize,
+                      child: Transform(
+                        transform: widget.camera.matrix,
+                        alignment: Alignment.topLeft,
                         child: Stack(
                           clipBehavior: Clip.none,
                           children: [
                             Positioned.fill(
                               child: RepaintBoundary(
-                                child: CustomPaint(painter: widget.worldPainter),
+                                child:
+                                    CustomPaint(painter: widget.worldPainter),
                               ),
                             ),
                             for (var i = 0; i < widget.itemBounds.length; i++)
                               if (visible.overlaps(widget.itemBounds[i]))
                                 Positioned(
+                                  key: ValueKey(i),
                                   left: widget.itemBounds[i].left,
                                   top: widget.itemBounds[i].top,
-                                  child: widget.itemBuilder(context, i),
+                                  child: _node(context, i, viewport),
                                 ),
                           ],
                         ),
                       ),
                     ),
+                    if (widget.foreground != null) widget.foreground!,
                   ],
                 ),
               );

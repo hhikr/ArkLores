@@ -26,10 +26,10 @@ class ImmersiveGraphScope extends StatefulWidget {
 
 class _ImmersiveGraphScopeState extends State<ImmersiveGraphScope>
     with RouteAware {
-  /// Active visible scopes currently requesting landscape + immersiveSticky.
+  /// Visible graph and list routes that own an orientation preference.
   /// Prevents a popped graph route's `dispose()` from clobbering an underlying
   /// graph route that already resumed in `didPopNext()`.
-  static final Set<_ImmersiveGraphScopeState> _activeLandscapeScopes = {};
+  static final Set<_ImmersiveGraphScopeState> _activeScopes = {};
 
   ModalRoute<void>? _route;
   bool _covered = false;
@@ -62,8 +62,8 @@ class _ImmersiveGraphScopeState extends State<ImmersiveGraphScope>
   @override
   void didPushNext() {
     _covered = true;
-    _activeLandscapeScopes.remove(this);
-    if (_activeLandscapeScopes.isEmpty) {
+    _activeScopes.remove(this);
+    if (_activeScopes.isEmpty) {
       _restoreDefault();
     }
   }
@@ -77,31 +77,33 @@ class _ImmersiveGraphScopeState extends State<ImmersiveGraphScope>
   @override
   void dispose() {
     appRouteObserver.unsubscribe(this);
-    _activeLandscapeScopes.remove(this);
-    if (_activeLandscapeScopes.isEmpty) {
+    _activeScopes.remove(this);
+    if (_activeScopes.isEmpty) {
       _restoreDefault();
     }
     super.dispose();
   }
 
   void _applyCurrent() {
-    if (widget.landscape && !_covered) {
-      _activeLandscapeScopes.add(this);
-      unawaited(
-        SystemChrome.setPreferredOrientations(const [
-          DeviceOrientation.landscapeLeft,
-          DeviceOrientation.landscapeRight,
-        ]),
-      );
-      unawaited(
-        SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
-      );
-    } else {
-      _activeLandscapeScopes.remove(this);
-      if (_activeLandscapeScopes.isEmpty) {
-        _restoreDefault();
-      }
-    }
+    if (_covered) return;
+    _activeScopes.add(this);
+    unawaited(
+      SystemChrome.setPreferredOrientations(
+        widget.landscape
+            ? const [
+                DeviceOrientation.landscapeLeft,
+                DeviceOrientation.landscapeRight,
+              ]
+            : const [DeviceOrientation.portraitUp],
+      ),
+    );
+    unawaited(
+      SystemChrome.setEnabledSystemUIMode(
+        widget.landscape
+            ? SystemUiMode.immersiveSticky
+            : SystemUiMode.edgeToEdge,
+      ),
+    );
   }
 
   void _restoreDefault() {

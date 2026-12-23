@@ -100,9 +100,14 @@ void main() async {
           false,),
     ).wait,
   ).wait;
-  final storyArtFolded = await load(
-    'story art folds', settingsService.loadStoryArtFolded, true,
-  );
+  final (storyArtFolded, graphModes) = await (
+    load('story art folds', settingsService.loadStoryArtFolded, true),
+    Future.wait([
+      for (final page in GraphPage.values)
+        load(page.name, () => settingsService.loadGraphLandscape(page), true)
+            .then((value) => MapEntry(page, value)),
+    ]),
+  ).wait;
   // Apply the user's per-session AI log toggle before any agent runs.
   AgentLogger.setEnabled(sessionLogsEnabled);
   // The system starts the app in its own light or dark from now on (a
@@ -121,6 +126,7 @@ void main() async {
         initialReadingFontProvider.overrideWithValue(readingFont),
         initialContextWarnTokensProvider.overrideWithValue(contextWarnTokens),
         initialCompactPercentProvider.overrideWithValue(compactPercent),
+        initialGraphModesProvider.overrideWithValue(Map.fromEntries(graphModes)),
         initialStoryArtFoldedProvider.overrideWithValue(storyArtFolded),
         initialTokenPricesProvider.overrideWithValue(tokenPrices),
         initialSkipOperatorNamesProvider.overrideWithValue(skipOperatorNames),

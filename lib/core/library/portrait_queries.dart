@@ -18,6 +18,29 @@ Future<List<String>> portraitSprites(
   ];
 }
 
+typedef OutfitUsage = ({int lines, int stories});
+
+Future<Map<int, OutfitUsage>> portraitOutfitUsage(
+  DatabaseExecutor db, String speaker, String groupId,
+) async {
+  if (!await _hasTable(db, 'story_line_portraits') ||
+      !await _hasTable(db, 'portrait_sprites')) {
+    return {};
+  }
+  final rows = await db.rawQuery('''
+    SELECT s.body, COUNT(*) AS lines, COUNT(DISTINCT p.story_id) AS stories
+    FROM portrait_sprites s
+    JOIN story_line_portraits p ON p.sprite = s.sprite
+    JOIN story_lines l ON l.story_id = p.story_id AND l.line_index = p.line_index
+    WHERE s.group_id = ? AND TRIM(l.speaker) = ?
+    GROUP BY s.body
+  ''', [groupId, speaker.trim()],);
+  return {
+    for (final r in rows)
+      r['body'] as int: (lines: r['lines'] as int, stories: r['stories'] as int),
+  };
+}
+
 class PortraitStory {
   const PortraitStory({
     required this.storyId,

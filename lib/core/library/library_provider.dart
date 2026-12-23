@@ -13,6 +13,7 @@ import '../llm/llm_provider.dart' show embeddingClientProvider;
 import '../userdata/user_data_provider.dart';
 import '../userdata/user_data_store.dart';
 import 'library_queries.dart';
+import 'story_art.dart';
 
 /// Whether the library can be shown.
 enum LibraryStatus {
@@ -123,8 +124,28 @@ final timelineEventsForEntryProvider =
       const [],
 );
 
+/// Posters arrive in the same database patch as the stories. Older databases
+/// have no cover table and continue using the bundled posters.
+final archivePostersProvider = FutureProvider.autoDispose<Map<String, Uint8List>>(
+  (ref) async => await _query<Map<String, Uint8List>>(
+    ref,
+    (db) async {
+      final table = await db.rawQuery(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='story_covers'",
+      );
+      if (table.isEmpty) return {};
+      final rows = await db.rawQuery(
+        'SELECT p.collection_id, p.webp FROM story_covers p '
+        'JOIN collections c ON c.id=p.collection_id AND c.name=p.name',
+      );
+      return {for (final r in rows) r['collection_id'] as String: r['webp'] as Uint8List};
+    },
+    game: Game.arknights,
+  ) ?? const {},
+);
+
 /// Thumbnail bytes resolved locally for a timeline event:
-/// 1) First CG/scene of its linked `storyId` from `story_art_pack`;
+/// 1) First available non-solid CG/scene of its linked `storyId` from `story_art_pack`;
 /// 2) First matched character portrait sprite from `portrait_bases`;
 /// 3) Null when no art pack is installed or nothing matches.
 final timelineEventThumbProvider = FutureProvider.autoDispose
@@ -133,32 +154,18 @@ final timelineEventThumbProvider = FutureProvider.autoDispose
     try {
       final pack = await ref.watch(storyArtPackProvider.future);
       if (key.storyId != null && key.storyId!.isNotEmpty) {
-        final shot = await _query<({String image, String kind})?>(
-          ref,
-          (db) async {
-            final has = (await db.rawQuery(
-              "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'story_art'",
-            ))
-                .isNotEmpty;
-            if (!has) return null;
-            final rows = await db.rawQuery(
-              'SELECT image, kind FROM story_art WHERE story_id = ? '
-              "ORDER BY CASE WHEN kind = 'cg' THEN 0 ELSE 1 END, line_index LIMIT 1",
-              [key.storyId],
-            );
-            if (rows.isEmpty) return null;
-            return (
-              image: '${rows.first['image']}',
-              kind: '${rows.first['kind']}',
-            );
-          },
-          game: Game.arknights,
-        );
-        if (shot != null) {
-          final img = await pack.artImage(shot.image, shot.kind);
-          if (img != null) {
-            return (bytes: img.webp, isPortrait: false);
-          }
+        final events = await ref.watch(storyArtEventsProvider(key.storyId!).future);
+        final candidates = <(String, String)>{
+          for (final kind in ['cg', 'background'])
+            for (final event in events)
+              if (event.kind == kind && (event.image?.isNotEmpty ?? false))
+                (event.image!, kind),
+        };
+        final info = await pack.artInfo(candidates);
+        for (final shot in candidates) {
+          if (info[shot]?.solid != false) continue;
+          final img = await pack.artImage(shot.$1, shot.$2);
+          if (img != null) return (bytes: img.webp, isPortrait: false);
         }
       }
       if (key.speaker != null && key.speaker!.isNotEmpty) {
@@ -171,11 +178,11 @@ final timelineEventThumbProvider = FutureProvider.autoDispose
                 .isNotEmpty;
             if (!has) return null;
             final rows = await db.rawQuery(
-              'SELECT sprite FROM speaker_portraits WHERE speaker = ? '
-              'ORDER BY count DESC LIMIT 1',
+              'SELECT top_sprite FROM speaker_portraits WHERE speaker = ? '
+              'ORDER BY lines DESC, group_id LIMIT 1',
               [key.speaker],
             );
-            return rows.isEmpty ? null : rows.first['sprite'] as String?;
+            return rows.isEmpty ? null : rows.first['top_sprite'] as String?;
           },
           game: Game.arknights,
         );

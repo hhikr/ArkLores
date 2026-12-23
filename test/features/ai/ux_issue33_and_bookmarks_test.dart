@@ -13,11 +13,12 @@ import 'package:arklores/features/ai/bookmarks_page.dart';
 import 'package:arklores/features/ai/story_labels_provider.dart';
 import 'package:arklores/features/ai/story_reader_page.dart';
 import 'package:arklores/features/ai/widgets/name_linked_text.dart';
-import 'package:arklores/features/library/shelf_page.dart';
+import 'package:arklores/features/library/story_archives_page.dart';
 import 'package:arklores/main.dart' show buildAppTheme;
 import 'package:arklores/shared/l10n/generated/app_localizations.dart';
 import 'package:arklores/shared/providers/settings_provider.dart';
 import 'package:arklores/shared/providers/theme_provider.dart';
+import 'package:arklores/shared/widgets/ef_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -66,6 +67,26 @@ void main() {
       ),
     );
   }
+
+  testWidgets('toast closes manually and undo expires across routes', (tester) async {
+    await tester.pumpWidget(wrap(const Scaffold(body: EmptyState(text: 'empty')), overrides: []));
+    final context = tester.element(find.byType(EmptyState));
+    expect(find.byType(Hatch), findsNothing);
+    showToast(context, 'first');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    expect(find.text('first'), findsNothing);
+    showToast(context, 'removed', action: SnackBarAction(label: 'undo', onPressed: () {}));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 1500));
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+    await tester.pumpAndSettle();
+    expect(find.text('removed'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1200));
+    await tester.pumpAndSettle();
+    expect(find.text('removed'), findsNothing);
+  });
 
   void setPhoneSize(WidgetTester tester) {
     FlutterSecureStorage.setMockInitialValues({});
@@ -248,9 +269,11 @@ void main() {
     ];
     await tester.pumpWidget(
       wrap(
-        const ShelfPage(kind: 'sidestory'),
+        const StoryArchivesPage(),
         overrides: [
           ...fixtures.overrides(MemoryUserStore()),
+          archiveCollectionsProvider.overrideWith((ref) async => sideStories),
+          allStorylinesProvider.overrideWith((ref) async => storylines),
           collectionsOfKindProvider('sidestory')
               .overrideWith((ref) async => sideStories),
           sideStoryStorylinesProvider.overrideWith((ref) async => storylines),
@@ -259,13 +282,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Unified shelf shows both SideStory and Intermezzi directly.
+    // Story Archives shows both SideStory & Intermezzi in flat list + Movements.
     expect(find.text('叙拉古人'), findsOneWidget);
     expect(find.text('生于黑夜'), findsOneWidget);
-    expect(find.text('故事线'), findsOneWidget);
+    expect(find.byKey(const ValueKey('archives-movements')), findsOneWidget);
 
-    // Switch to Storyline view -> Level 1 group -> tap to open Level 2.
-    await tester.tap(find.text('故事线'));
+    // Movements opens the map. Switch to the portrait list for drill-down.
+    await tester.tap(find.byKey(const ValueKey('archives-movements')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('storylines-map')), findsOneWidget);
+    await tester.tap(find.byTooltip('切换竖屏列表'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('storyline-group-ssLine_1')), findsOneWidget);
 
@@ -443,20 +469,42 @@ void main() {
     expect(find.byKey(const ValueKey('line-bookmark-mark-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('line-bookmark-note-1')), findsOneWidget);
 
-    // Tap line 2 to show translucent highlight tint (no blue left rail) + action card.
-    await tester.tap(find.textContaining('那歌声是从深海之下传来的'));
+    final third = find.textContaining('那歌声是从深海之下传来的');
+    await tester.tap(third);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('line-action-copy')), findsNothing);
+    await tester.tap(third);
+    await tester.pumpAndSettle();
+    await tester.longPress(third);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('story-line-selected-2')), findsOneWidget);
     expect(find.byKey(const ValueKey('line-action-bookmark')), findsOneWidget);
     expect(find.byKey(const ValueKey('line-action-note')), findsOneWidget);
     expect(find.byKey(const ValueKey('line-action-copy')), findsOneWidget);
     await shoot(tester, '04_reader_line_action_card');
-
-    // Tap "添加书签" -> line 2 gets bookmarked and selection tint clears.
+    await tester.tap(find.textContaining('查明真相'));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'selection_range');
+    for (var i = 1; i <= 2; i++) {
+      final prior = find.byKey(ValueKey('story-line-selected-${i - 1}'));
+      final next = find.byKey(ValueKey('story-line-selected-$i'));
+      expect(tester.getBottomLeft(prior).dy, closeTo(tester.getTopLeft(next).dy, 0.01));
+    }
     await tester.tap(find.byKey(const ValueKey('line-action-bookmark')));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'selection_sheet');
+    expect(find.byKey(const ValueKey('quote-start')), findsNothing);
+    expect(find.byKey(const ValueKey('line-action-close')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('bookmark-save')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('story-line-selected-2')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('line-action-close')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('story-line-selected-2')), findsNothing);
     expect(find.byKey(const ValueKey('line-bookmark-mark-2')), findsOneWidget);
+    final multi = store.bookmarks.values.singleWhere((b) => b.lineIndex == 0);
+    expect(multi.endLineIndex, 2);
+    expect(multi.quote, contains(lines[1].content));
 
     // Dismiss toast before tapping bottom-right dock tool button.
     ScaffoldMessenger.of(
@@ -470,9 +518,47 @@ void main() {
     expect(find.text('本篇书签（2）'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('story-reader-bookmarks')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('story-bookmark-1')), findsOneWidget);
-    expect(find.byKey(const ValueKey('story-bookmark-2')), findsOneWidget);
+    for (final id in store.bookmarks.keys) {
+      expect(find.byKey(ValueKey('story-bookmark-$id')), findsOneWidget);
+    }
     await shoot(tester, '05_story_bookmarks_sheet');
+    Navigator.of(tester.element(find.text('本篇书签'))).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('line-bookmark-mark-1')));
+    await tester.pumpAndSettle();
+    for (final id in store.bookmarks.keys) {
+      expect(find.byKey(ValueKey('story-bookmark-$id')), findsOneWidget);
+    }
+    await tester.tap(find.byKey(ValueKey('story-bookmark-${multi.id}')));
+    await tester.pumpAndSettle();
+    for (final line in lines) {
+      expect(find.byKey(ValueKey('story-line-target-${line.lineIndex}')), findsOneWidget);
+    }
+
+    // A note creates a second bookmark starting at the same line. Dismissing
+    // the editor leaves the selection intact, without writing anything.
+    await tester.longPress(find.textContaining('查明真相'));
+    await tester.pumpAndSettle();
+    final annotate = find.byKey(const ValueKey('line-action-note'));
+    final note = find.byKey(const ValueKey('bookmark-note'));
+    await tester.tap(annotate);
+    await tester.pumpAndSettle();
+    await tester.enterText(note, '临时批注');
+    Navigator.of(tester.element(note)).pop();
+    await tester.pumpAndSettle();
+    expect(store.bookmarks, hasLength(2));
+    await tester.tap(annotate);
+    await tester.pumpAndSettle();
+    await tester.enterText(note, '另一条线索');
+    await tester.tap(find.byKey(const ValueKey('bookmark-save')));
+    await tester.pumpAndSettle();
+    expect(store.bookmarks, hasLength(3));
+    expect(store.bookmarks[multi.id]!.note, isEmpty);
+    expect(find.text('另一条线索'), findsOneWidget);
+    final scope = ProviderScope.containerOf(tester.element(find.text('另一条线索')), listen: false);
+    scope.read(nicknameProvider.notifier).state = 'Test';
+    await tester.pumpAndSettle();
+    expect(find.text('Dr.Test 批注'), findsWidgets);
   });
 
   testWidgets('BookmarksPage: search, game filter, undo delete, and export',

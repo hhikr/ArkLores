@@ -115,23 +115,42 @@ class MemoryUserStore extends UserDataStore {
     required int lineIndex,
     required String speaker,
     required String snippet,
+    int? endLineIndex,
+    String? quote,
+    String? beforeText,
+    String? afterText,
+    String? collectionId,
+    String? collectionTitle,
+    String? sourceKind,
+    Set<String>? folderIds,
     String? note,
   }) async {
     final now = _now();
     final refKey = item.toString();
     BookmarkEntry? existing;
     for (final b in bookmarks.values) {
-      if (b.ref == refKey && b.lineIndex == lineIndex) {
+      if (b.ref == refKey &&
+          b.lineIndex == lineIndex &&
+          b.endLineIndex == (endLineIndex ?? lineIndex) &&
+          b.quote == (quote ?? snippet)) {
         existing = b;
         break;
       }
     }
-    final id = existing?.id ?? 'b${bookmarks.length + 1}';
+    final id = existing?.id ?? 'b$_tick';
     final entry = BookmarkEntry(
       id: id,
       ref: refKey,
       title: title,
       lineIndex: lineIndex,
+      endLineIndex: endLineIndex,
+      quote: quote ?? snippet,
+      beforeText: beforeText ?? existing?.beforeText ?? '',
+      afterText: afterText ?? existing?.afterText ?? '',
+      collectionId: collectionId ?? existing?.collectionId ?? '',
+      collectionTitle: collectionTitle ?? existing?.collectionTitle ?? '',
+      sourceKind: sourceKind ?? existing?.sourceKind ?? '',
+      folderIds: _memberships(folderIds ?? existing?.folderIds ?? {}),
       speaker: speaker.trim(),
       snippet: snippet.trim(),
       note: note != null ? note.trim() : (existing?.note ?? ''),
@@ -142,27 +161,98 @@ class MemoryUserStore extends UserDataStore {
     return entry;
   }
 
+  final _folders = <String, BookmarkFolder>{};
+  int _folderSerial = 0;
+
+  Set<String> _memberships(Set<String> ids) =>
+      Set.unmodifiable(ids.where(_folders.containsKey));
+
   @override
-  Future<void> restoreBookmark(BookmarkEntry entry) async {
-    bookmarks[entry.id] = entry;
+  Future<List<BookmarkFolder>> bookmarkFolders() async =>
+      _folders.values.toList();
+
+  @override
+  Future<BookmarkFolder> createBookmarkFolder(String name) async {
+    if (name.trim().isEmpty) throw ArgumentError.value(name, 'name');
+    final id = 'f${_folderSerial++}';
+    return _folders[id] = BookmarkFolder(id: id, name: name.trim());
   }
 
   @override
-  Future<void> updateBookmarkNote(String id, String note) async {
-    final old = bookmarks[id];
-    if (old == null) return;
-    bookmarks[id] = BookmarkEntry(
-      id: old.id,
-      ref: old.ref,
-      title: old.title,
-      lineIndex: old.lineIndex,
-      speaker: old.speaker,
-      snippet: old.snippet,
-      note: note.trim(),
-      createdAt: old.createdAt,
-      updatedAt: _now(),
-    );
+  Future<void> renameBookmarkFolder(String id, String name) async {
+    if (name.trim().isEmpty) throw ArgumentError.value(name, 'name');
+    if (_folders.containsKey(id)) {
+      _folders[id] = BookmarkFolder(id: id, name: name.trim());
+    }
   }
+
+  @override
+  Future<void> deleteBookmarkFolder(String id) async {
+    _folders.remove(id);
+    bookmarks.updateAll((_, b) => b.folderIds.contains(id) ? _copy(b) : b);
+  }
+
+  @override
+  Future<void> restoreBookmark(BookmarkEntry entry) async {
+    if (bookmarks.values.any(
+      (b) =>
+          b.id == entry.id ||
+          (b.ref == entry.ref &&
+              b.lineIndex == entry.lineIndex &&
+              b.endLineIndex == entry.endLineIndex &&
+              b.quote == entry.quote),
+    )) {
+      return;
+    }
+    bookmarks[entry.id] = _copy(entry);
+  }
+
+  @override
+  Future<void> setBookmarkFolders(String id, Set<String> folderIds) async {
+    final old = bookmarks[id];
+    if (old != null) {
+      bookmarks[id] = _copy(old, folderIds: folderIds, updated: _now());
+    }
+  }
+
+  @override
+  Future<void> updateBookmarkNote(
+    String id,
+    String note, {
+    Set<String>? folderIds,
+  }) async {
+    final old = bookmarks[id];
+    if (old != null) {
+      bookmarks[id] =
+          _copy(old, note: note.trim(), folderIds: folderIds, updated: _now());
+    }
+  }
+
+  BookmarkEntry _copy(
+    BookmarkEntry old, {
+    Set<String>? folderIds,
+    String? note,
+    DateTime? updated,
+  }) =>
+      BookmarkEntry(
+        id: old.id,
+        ref: old.ref,
+        title: old.title,
+        lineIndex: old.lineIndex,
+        endLineIndex: old.endLineIndex,
+        speaker: old.speaker,
+        snippet: old.snippet,
+        quote: old.quote,
+        beforeText: old.beforeText,
+        afterText: old.afterText,
+        sourceKind: old.sourceKind,
+        collectionId: old.collectionId,
+        collectionTitle: old.collectionTitle,
+        folderIds: _memberships(folderIds ?? old.folderIds),
+        note: note ?? old.note,
+        createdAt: old.createdAt,
+        updatedAt: updated ?? old.updatedAt,
+      );
 
   @override
   Future<void> deleteBookmark(String id) async => bookmarks.remove(id);
@@ -170,7 +260,12 @@ class MemoryUserStore extends UserDataStore {
   @override
   Future<void> deleteBookmarkAt(LibraryRef item, int lineIndex) async {
     final refKey = item.toString();
-    bookmarks.removeWhere((_, b) => b.ref == refKey && b.lineIndex == lineIndex);
+    bookmarks.removeWhere(
+      (_, b) =>
+          b.ref == refKey &&
+          b.lineIndex == lineIndex &&
+          b.endLineIndex == lineIndex,
+    );
   }
 
   @override
@@ -182,25 +277,34 @@ class MemoryUserStore extends UserDataStore {
     return [
       for (final b in bookmarks.values)
         if (b.ref == refKey) b,
-    ]..sort((a, b) => a.lineIndex.compareTo(b.lineIndex));
+    ]..sort(
+        (a, b) => a.lineIndex == b.lineIndex
+            ? a.endLineIndex.compareTo(b.endLineIndex)
+            : a.lineIndex.compareTo(b.lineIndex),
+      );
   }
 
   @override
-  Future<List<BookmarkEntry>> allBookmarks({String query = ''}) async {
+  Future<List<BookmarkEntry>> allBookmarks({
+    String query = '',
+    String? folderId,
+    int? limit,
+    int offset = 0,
+  }) async {
     final q = query.trim().toLowerCase();
-    return [
+    final entries = [
       for (final b in bookmarks.values)
-        if (q.isEmpty ||
-            b.title.toLowerCase().contains(q) ||
-            b.speaker.toLowerCase().contains(q) ||
-            b.snippet.toLowerCase().contains(q) ||
-            b.note.toLowerCase().contains(q))
+        if ((folderId == null || b.folderIds.contains(folderId)) &&
+            [b.title, b.speaker, b.snippet, b.quote, b.note, b.collectionTitle]
+                .any((text) => text.toLowerCase().contains(q)))
           b,
-    ]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return entries.skip(offset).take(limit ?? entries.length).toList();
   }
 
   @override
-  Future<int> bookmarkCount() async => bookmarks.length;
+  Future<int> bookmarkCount({String query = '', String? folderId}) async =>
+      (await allBookmarks(query: query, folderId: folderId)).length;
 
   @override
   Future<void> close() async {}

@@ -23,6 +23,7 @@ import '../library/library_pages.dart';
 import '../library/library_widgets.dart';
 import '../library/material_pages.dart' show SupplementalMaterialsView;
 import '../library/my_materials.dart';
+import '../library/story_archives_page.dart';
 import '../library/story_art_gallery_page.dart';
 import '../library/terra_timeline_page.dart';
 
@@ -75,6 +76,7 @@ class _MaterialsPageState extends ConsumerState<MaterialsPage> {
                 for (final (i, label) in labels.indexed)
                   Flexible(
                     child: TopTab(
+                      compact: true,
                       key: ValueKey('library-tab-$i'),
                       label: label,
                       selected: _tab == i,
@@ -83,20 +85,37 @@ class _MaterialsPageState extends ConsumerState<MaterialsPage> {
                   ),
               ],
             ),
-            trailing: !_mine
-                ? SquareIconButton(
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SquareIconButton(
+                  key: const ValueKey('library-bookmarks'),
+                  tooltip: context.t.bookmarksTitle,
+                  icon: Icons.bookmarks_sharp,
+                  onPressed: () => Navigator.of(context).push(
+                    smoothPageRoute<void>(
+                      frosted: true,
+                      builder: (_) => const BookmarksPage(),
+                    ),
+                  ),
+                ),
+                if (!_mine)
+                  SquareIconButton(
                     key: const ValueKey('library-search'),
                     tooltip: context.t.librarySearchHint,
                     icon: Icons.search_sharp,
                     onPressed: () => openSearch(context),
                   )
-                : SquareIconButton(
+                else
+                  SquareIconButton(
                     key: const ValueKey('library-new-material'),
                     tooltip: context.t.materialsNew,
                     icon: Icons.add_sharp,
                     filled: true,
                     onPressed: () => newMaterial(context),
                   ),
+              ],
+            ),
           ),
         ],
       ),
@@ -199,7 +218,6 @@ class GameLibraryView extends ConsumerWidget {
           const <ReadingEntry>[])
         if (_gameOf(e) == game) e,
     ];
-    final bookmarkCount = ref.watch(bookmarkCountProvider).valueOrNull ?? 0;
 
     // No pull-to-refresh (its round spinner broke the "no spinners" rule):
     // the page queries again by itself when a library is installed,
@@ -214,25 +232,6 @@ class GameLibraryView extends ConsumerWidget {
           _ContinueCard(entry: recent.first),
         ],
         _GameShelves(game: game),
-        const SizedBox(height: 8),
-        rowDivider(theme),
-        LibraryRow(
-          key: ValueKey('library-bookmarks-${game.key}'),
-          leading: Icon(Icons.bookmarks_sharp, color: theme.textPrimary),
-          title: context.t.bookmarksTitle,
-          subtitle: bookmarkCount > 0
-              ? context.t.bookmarkCount(bookmarkCount)
-              : context.t.bookmarksEmpty,
-          subtitleLines: 1,
-          trailing: Icon(Icons.chevron_right_sharp, color: theme.textMuted),
-          onTap: () => Navigator.of(context).push(
-            smoothPageRoute<void>(
-              frosted: true,
-              builder: (_) => const BookmarksPage(),
-            ),
-          ),
-        ),
-        rowDivider(theme),
         if (recent.length > 1) ...[
           IndustrialSectionHeader(
             theme: theme,
@@ -367,18 +366,29 @@ class _GameShelves extends ConsumerWidget {
         ? ref.watch(terraTimelineProvider).valueOrNull
         : null;
     final first = timeline == null || timeline.isEmpty ? 0 : 1;
+    final archived = game == Game.arknights
+        ? [
+            for (final s in summaries)
+              if (storyArchiveShelfKinds.contains(s.kind)) s,
+          ]
+        : const <ShelfSummary>[];
+    final archiveCols = archived.fold<int>(0, (n, s) => n + s.collections);
+    final archiveStories = archived.fold<int>(0, (n, s) => n + s.stories);
     final rows = <(String, List<String>)>[
       for (final s in summaries)
-        (
-          s.kind,
-          [
-            context.t.libraryCountCollections(s.collections),
-            if (s.stories > 0) context.t.libraryCountStories(s.stories),
-          ],
-        ),
+        if (game != Game.arknights || !storyArchiveShelfKinds.contains(s.kind))
+          (
+            s.kind,
+            [
+              context.t.libraryCountCollections(s.collections),
+              if (s.stories > 0) context.t.libraryCountStories(s.stories),
+            ],
+          ),
       if (codexCount > 0)
         (codexShelfOf(game), [context.t.libraryCountEntries(codexCount)]),
     ];
+    final hasArchives = archived.isNotEmpty;
+    final archiveOffset = first + (hasArchives ? 1 : 0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -401,14 +411,32 @@ class _GameShelves extends ConsumerWidget {
             ),
           ),
         ],
+        if (hasArchives) ...[
+          rowDivider(theme),
+          _ShelfRow(
+            index: first + 1,
+            kind: 'archives',
+            title: context.t.storyArchivesTitle,
+            icon: Icons.library_books_sharp,
+            facts: [
+              context.t.libraryCountCollections(archiveCols),
+              if (archiveStories > 0)
+                context.t.libraryCountStories(archiveStories),
+            ],
+            onTap: () => pushLibraryPage(
+              context,
+              (_) => const StoryArchivesPage(),
+            ),
+          ),
+        ],
         for (final (i, (kind, facts)) in rows.indexed) ...[
           rowDivider(theme),
-          _ShelfRow(index: first + i + 1, kind: kind, facts: facts),
+          _ShelfRow(index: archiveOffset + i + 1, kind: kind, facts: facts),
         ],
         if (gallery?.available == true) ...[
           rowDivider(theme),
           _ShelfRow(
-            index: first + rows.length + 1,
+            index: archiveOffset + rows.length + 1,
             kind: 'art-gallery',
             title: context.t.collectionArtTitle,
             facts: [

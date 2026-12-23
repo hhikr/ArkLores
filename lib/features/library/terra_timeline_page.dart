@@ -9,10 +9,14 @@ import '../../core/gamedata/terra_timeline_source_resolver.dart';
 import '../../core/library/library_provider.dart';
 import '../../core/library/library_queries.dart';
 import '../../core/library/portrait_provider.dart';
+import '../../core/library/story_art.dart';
 import '../../core/library/terra_material_matcher.dart';
+import '../../core/library/timeline_art.dart';
 import '../../core/materials/material_provider.dart';
+import '../../core/userdata/library_ref.dart';
 import '../../shared/l10n/l10n.dart';
 import '../../shared/providers/handoff_provider.dart';
+import '../../shared/providers/settings_provider.dart';
 import '../../shared/providers/theme_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/theme/motion.dart';
@@ -20,12 +24,14 @@ import '../../shared/widgets/ef_widgets.dart';
 import '../../shared/widgets/press_feedback.dart';
 import '../../shared/widgets/search_marks.dart';
 import '../../shared/widgets/smooth_page_route.dart';
+import '../../shared/widgets/story_art_composite.dart';
 import '../ai/speaker_highlight.dart';
 import '../ai/story_reader_page.dart';
 import '../ai/widgets/name_linked_text.dart';
 import '../wiki/inline_wiki_page.dart';
 import 'collection_page.dart';
 import 'entry_page.dart';
+import 'evidence_source.dart';
 import 'hex_graph/hex_geometry.dart';
 import 'hex_graph/hex_graph_chrome.dart';
 import 'hex_graph/hex_graph_painters.dart';
@@ -38,6 +44,7 @@ import 'operator_page.dart';
 import 'portrait_preview.dart';
 import 'portrait_sheet.dart';
 import 'reading_text.dart' show readingStyle;
+import 'story_art_gallery_page.dart';
 
 /// The Macro group an event is listed under: its year heading, else its
 /// century, else its era.
@@ -71,7 +78,8 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
     with TickerProviderStateMixin {
   final HexGraphCameraController _camera = HexGraphCameraController();
 
-  bool _landscapeMode = true;
+  late bool _landscapeMode =
+      ref.read(graphLandscapeProvider(GraphPage.timeline));
   bool _hudHidden = false;
   bool _searchOpen = false;
   bool _initialApplied = false;
@@ -95,7 +103,9 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
   String? _portraitGroup;
   String _portraitQuery = '';
   Timer? _portraitDebounce;
-  final _portraitFocusKey = GlobalKey();
+  final _filterController = TextEditingController();
+  final _eraKey = GlobalKey();
+  String? _lastVisibleEra;
 
   @override
   void initState() {
@@ -108,6 +118,7 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
 
   @override
   void dispose() {
+    _filterController.dispose();
     _camera.dispose();
     _portraitDebounce?.cancel();
     super.dispose();
@@ -153,16 +164,22 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
 
   List<TimelineEvent> _eventsForGroup(TerraTimeline data, String groupKey) {
     if (groupKey == parallelTimelineClusterId) {
-      return [for (final e in data.events) if (e.parallel) e];
+      return [
+        for (final e in data.events)
+          if (e.parallel) e,
+      ];
     }
-    return [for (final e in data.events) if (timelineGroupOf(e) == groupKey) e];
+    return [
+      for (final e in data.events)
+        if (timelineGroupOf(e) == groupKey) e,
+    ];
   }
 
   void _centerMacro(TerraTimeline data, {required bool animate}) {
     final viewport = MediaQuery.sizeOf(context);
     final layout = buildTimelineMacroLayout(data);
     final focusCenter = Offset(
-      viewport.width * 0.5,
+      viewport.width * 0.5 - MediaQuery.paddingOf(context).left,
       layout.worldSize.height * 0.5,
     );
     if (animate) {
@@ -178,7 +195,8 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
     }
   }
 
-  void _enterGroup(TerraTimeline data, String groupKey, {String? selectEventId}) {
+  void _enterGroup(TerraTimeline data, String groupKey,
+      {String? selectEventId,}) {
     final events = _eventsForGroup(data, groupKey);
     if (events.isEmpty) return;
     setState(() {
@@ -193,7 +211,7 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
         data,
         targetId,
         drawerOpen: selectEventId != null,
-        animate: true,
+        animate: false,
       );
     });
   }
@@ -245,6 +263,15 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
     if (node == null) return;
     final viewport = MediaQuery.sizeOf(context);
     final leftBias = drawerOpen ? 0.30 : 0.50;
+    final overview = !drawerOpen && !animate;
+    final focus = overview
+        ? Offset(
+            node.pos.dx +
+                ((micro.nodes.last.pos.dx - node.pos.dx) / 2)
+                    .clamp(0.0, viewport.width * 0.28),
+            micro.origin.dy,
+          )
+        : node.pos;
     if (animate) {
       _camera.animateTo(
         node.pos,
@@ -254,7 +281,7 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
         leftBiasFraction: leftBias,
       );
     } else {
-      _camera.jumpTo(node.pos, viewport, scale: 1.0, leftBiasFraction: leftBias);
+      _camera.jumpTo(focus, viewport, scale: 1.0, leftBiasFraction: leftBias);
     }
   }
 
@@ -302,8 +329,8 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
     TimelineSource source,
     TerraTimelineSourceResolver? runtimeResolver,
   ) async {
-    final resolved =
-        source.resolvedLink ?? runtimeResolver?.resolve(source.label, source.target);
+    final resolved = source.resolvedLink ??
+        runtimeResolver?.resolve(source.label, source.target);
     if (resolved == null) {
       showToast(context, '该出处暂未收录到可直达条目');
       return;
@@ -398,7 +425,8 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
   }
 
   void _cycleOverlay(List<StorylineGroup> storylines) {
-    final continuous = storylines.where((g) => g.isContinuous && !g.isFallback).toList();
+    final continuous =
+        storylines.where((g) => g.isContinuous && !g.isFallback).toList();
     if (continuous.isEmpty) return;
     setState(() {
       if (_overlayStorylineId == null) {
@@ -459,12 +487,14 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
   }
 
   Widget _buildLandscapeGraph(TerraTimeline data) {
-    final storylines =
-        ref.watch(allStorylinesProvider).valueOrNull ?? const <StorylineGroup>[];
-    final runtimeResolver = ref.watch(terraTimelineResolverProvider).valueOrNull;
+    final storylines = ref.watch(allStorylinesProvider).valueOrNull ??
+        const <StorylineGroup>[];
+    final runtimeResolver =
+        ref.watch(terraTimelineResolverProvider).valueOrNull;
     final highlightNames =
         ref.watch(highlightNamesProvider).valueOrNull ?? const <String>[];
-    final matcher = highlightNames.isEmpty ? null : SpeakerMatcher(highlightNames);
+    final matcher =
+        highlightNames.isEmpty ? null : SpeakerMatcher(highlightNames);
 
     final inMicro = _activeGroup != null;
     final selectedEvent =
@@ -497,7 +527,9 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
             highlightedGroups: overlayGroups,
             overlayLabel: activeOverlay?.name,
           );
-    final microEvents = inMicro ? _eventsForGroup(data, _activeGroup!) : const <TimelineEvent>[];
+    final microEvents = inMicro
+        ? _eventsForGroup(data, _activeGroup!)
+        : const <TimelineEvent>[];
     final microLayout = inMicro
         ? buildTimelineMicroLayout(
             _activeGroup!,
@@ -512,10 +544,10 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
         inMicro ? normalGroups.indexOf(_activeGroup!) : -1;
     final prevGroupKey =
         activeNormalIndex > 0 ? normalGroups[activeNormalIndex - 1] : null;
-    final nextGroupKey = activeNormalIndex >= 0 &&
-            activeNormalIndex + 1 < normalGroups.length
-        ? normalGroups[activeNormalIndex + 1]
-        : null;
+    final nextGroupKey =
+        activeNormalIndex >= 0 && activeNormalIndex + 1 < normalGroups.length
+            ? normalGroups[activeNormalIndex + 1]
+            : null;
 
     return PopScope(
       canPop: !_searchOpen && !drawerOpen && !inMicro,
@@ -530,179 +562,168 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
         }
       },
       child: Scaffold(
-      backgroundColor: const Color(0xFF868D96),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          AnimatedSwitcher(
-            duration: Motion.of(context, Motion.wipe),
-            switchInCurve: Motion.snap,
-            switchOutCurve: Motion.mech,
-            child: inMicro
-                ? _buildMicroViewport(
-                    data,
-                    microLayout!,
-                    microEvents,
-                    matcher,
-                  )
-                : _buildMacroViewport(data, macroLayout!),
-          ),
+        backgroundColor: const Color(0xFF868D96),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            AnimatedSwitcher(
+              duration: Motion.of(context, Motion.wipe),
+              transitionBuilder: graphTransition,
+              switchInCurve: Motion.snap,
+              switchOutCurve: Motion.mech,
+              child: inMicro
+                  ? _buildMicroViewport(
+                      data,
+                      microLayout!,
+                      microEvents,
+                    )
+                  : _buildMacroViewport(data, macroLayout!),
+            ),
 
-          // Left / right boundary portals in Micro view
-          if (inMicro && prevGroupKey != null && !_hudHidden)
-            Positioned(
-              left: MediaQuery.paddingOf(context).left + 12,
-              top: MediaQuery.sizeOf(context).height * 0.44,
-              child: BoundaryPortalPlate(
-                label: prevGroupKey,
-                sub: '${_eventsForGroup(data, prevGroupKey).length} 事件',
-                alignRight: false,
-                onTap: () => _enterGroup(data, prevGroupKey),
+            // Keep adjacent-era actions out of the main row of events.
+            if (inMicro && !drawerOpen && !_hudHidden)
+              Positioned(
+                right: MediaQuery.paddingOf(context).right + 12,
+                bottom: MediaQuery.paddingOf(context).bottom + 8,
+                left: MediaQuery.paddingOf(context).left + 210,
+                child: SingleChildScrollView(
+                  reverse: true,
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final group in [prevGroupKey, nextGroupKey].nonNulls)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: BoundaryPortalPlate(
+                            label: group,
+                            sub: '${_eventsForGroup(data, group).length} 事件',
+                            alignRight: group == nextGroupKey,
+                            onTap: () => _enterGroup(data, group),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
+
+            CornerHudOverlay(
+              camera: _camera,
+              hidden: _hudHidden,
+              hideRightControls: drawerOpen,
+              topCenterPill: inMicro
+                  ? (_activeGroup == parallelTimelineClusterId
+                      ? '平行世界'
+                      : _activeGroup)
+                  : '泰拉年表 · 宏观时序',
+              showHomeActive: !inMicro,
+              bottomLeftTitle: inMicro
+                  ? '${_activeGroup == parallelTimelineClusterId ? '平行世界' : _activeGroup} · ${microEvents.length} 事件'
+                  : (activeOverlay != null
+                      ? '曲谱叠加 · ${activeOverlay.name}'
+                      : '泰拉年表 · ${normalGroups.length} 年代'),
+              bottomLeftSub: inMicro
+                  ? '点击节点查看详情与出处'
+                  : (storylines.isNotEmpty ? '点击切换曲谱叠加高亮' : '点击年代区块进入微观事件链'),
+              onBack: () {
+                if (drawerOpen) {
+                  setState(() => _selectedEventId = null);
+                } else if (inMicro) {
+                  _exitToMacro(data);
+                } else {
+                  Navigator.of(context).pop();
+                }
+              },
+              onHome: () {
+                if (inMicro) {
+                  _exitToMacro(data);
+                } else {
+                  _centerMacro(data, animate: true);
+                }
+              },
+              onSearch: () => setState(() => _searchOpen = true),
+              onToggleOrientation: () {
+                setState(() {
+                  _landscapeMode = false;
+                  _portraitGroup = _activeGroup == parallelTimelineClusterId
+                      ? null
+                      : _activeGroup;
+                });
+              },
+              onBottomLeftTap: !inMicro && storylines.isNotEmpty
+                  ? () => _cycleOverlay(storylines)
+                  : null,
+              scopeBanner: _scopedIds == null
+                  ? null
+                  : _ScopeFilterBanner(
+                      label:
+                          '筛选：${_scopeLabel ?? '关联事件'}（${_scopedIds!.length} 条）',
+                      onClear: () => setState(() {
+                        _scopedIds = null;
+                        _scopeLabel = null;
+                      }),
+                    ),
+              bottomCenterChild: inMicro
+                  ? null
+                  : _MacroEraScrubber(
+                      groups: normalGroups,
+                      highlighted: overlayGroups,
+                      onSelect: (g) => _enterGroup(data, g),
+                    ),
             ),
-          if (inMicro && nextGroupKey != null && !drawerOpen && !_hudHidden)
-            Positioned(
-              right: MediaQuery.paddingOf(context).right + 12,
-              top: MediaQuery.sizeOf(context).height * 0.44,
-              child: BoundaryPortalPlate(
-                label: nextGroupKey,
-                sub: '${_eventsForGroup(data, nextGroupKey).length} 事件',
-                alignRight: true,
-                onTap: () => _enterGroup(data, nextGroupKey),
+
+            RightInspectorDrawerShell(
+              open: drawerOpen,
+              child: selectedEvent == null
+                  ? const SizedBox.shrink()
+                  : _TimelineEventInspector(
+                      event: selectedEvent,
+                      navList: _drawerNavigationList(data),
+                      matcher: matcher,
+                      runtimeResolver: runtimeResolver,
+                      onClose: () => setState(() => _selectedEventId = null),
+                      onStep: (nextEvent) => _selectEvent(data, nextEvent),
+                      onOpenSource: (src) => _openSource(
+                          context, selectedEvent, src, runtimeResolver,),
+                      onAskAi: () =>
+                          openAskWithTimelineDraft(context, ref, selectedEvent),
+                      beforePortraitNavigate: () {
+                        SystemChrome.setPreferredOrientations(const []);
+                        SystemChrome.setEnabledSystemUIMode(
+                          SystemUiMode.edgeToEdge,
+                        );
+                      },
+                    ),
+            ),
+
+            if (_searchOpen)
+              GraphSearchOverlay(
+                hint: '搜索年表事件、年份、角色或出处…',
+                onQuery: (q) {
+                  final words = searchWords(q);
+                  return [
+                    for (final e in data.events)
+                      if (words.every(
+                        (w) =>
+                            e.content.contains(w) ||
+                            e.where.contains(w) ||
+                            e.sources.any((s) => s.label.contains(w)),
+                      ))
+                        GraphSearchResult(
+                          id: e.id,
+                          title: e.content.split('\n').first,
+                          subtitle: e.where,
+                        ),
+                  ];
+                },
+                onSelect: (hit) {
+                  final ev = data.byId(hit.id);
+                  if (ev != null) _selectEvent(data, ev);
+                },
+                onClose: () => setState(() => _searchOpen = false),
               ),
-            ),
-
-          CornerHudOverlay(
-            hidden: _hudHidden,
-            hideRightControls: drawerOpen,
-            topCenterPill: inMicro
-                ? (_activeGroup == parallelTimelineClusterId
-                    ? '平行世界'
-                    : _activeGroup)
-                : '泰拉年表 · 宏观时序',
-            showHomeActive: !inMicro,
-            bottomLeftTitle: inMicro
-                ? '${_activeGroup == parallelTimelineClusterId ? '平行世界' : _activeGroup} · ${microEvents.length} 事件'
-                : (activeOverlay != null
-                    ? '曲谱叠加 · ${activeOverlay.name}'
-                    : '泰拉年表 · ${normalGroups.length} 年代'),
-            bottomLeftSub: inMicro
-                ? '点击节点查看详情与出处'
-                : (storylines.isNotEmpty
-                    ? '点击切换曲谱叠加高亮'
-                    : '点击年代区块进入微观事件链'),
-            onBack: () {
-              if (drawerOpen) {
-                setState(() => _selectedEventId = null);
-              } else if (inMicro) {
-                _exitToMacro(data);
-              } else {
-                Navigator.of(context).pop();
-              }
-            },
-            onHome: () {
-              if (inMicro) {
-                _exitToMacro(data);
-              } else {
-                _centerMacro(data, animate: true);
-              }
-            },
-            onSearch: () => setState(() => _searchOpen = true),
-            onToggleOrientation: () {
-              setState(() {
-                _landscapeMode = false;
-                if (_activeGroup != null &&
-                    _activeGroup != parallelTimelineClusterId) {
-                  _portraitGroup = _activeGroup;
-                }
-              });
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (!mounted) return;
-                final ctx = _portraitFocusKey.currentContext;
-                if (ctx != null) {
-                  Scrollable.ensureVisible(
-                    ctx,
-                    alignment: 0.15,
-                    duration: Motion.of(context, Motion.row),
-                    curve: Motion.ease,
-                  );
-                }
-              });
-            },
-            onBottomLeftTap:
-                !inMicro && storylines.isNotEmpty ? () => _cycleOverlay(storylines) : null,
-            scopeBanner: _scopedIds == null
-                ? null
-                : _ScopeFilterBanner(
-                    label:
-                        '筛选：${_scopeLabel ?? '关联事件'}（${_scopedIds!.length} 条）',
-                    onClear: () => setState(() {
-                      _scopedIds = null;
-                      _scopeLabel = null;
-                    }),
-                  ),
-            bottomCenterChild: inMicro
-                ? null
-                : _MacroEraScrubber(
-                    groups: normalGroups,
-                    highlighted: overlayGroups,
-                    onSelect: (g) => _enterGroup(data, g),
-                  ),
-          ),
-
-          RightInspectorDrawerShell(
-            open: drawerOpen,
-            child: selectedEvent == null
-                ? const SizedBox.shrink()
-                : _TimelineEventInspector(
-                    event: selectedEvent,
-                    navList: _drawerNavigationList(data),
-                    matcher: matcher,
-                    runtimeResolver: runtimeResolver,
-                    onClose: () => setState(() => _selectedEventId = null),
-                    onStep: (nextEvent) => _selectEvent(data, nextEvent),
-                    onOpenSource: (src) =>
-                        _openSource(context, selectedEvent, src, runtimeResolver),
-                    onAskAi: () =>
-                        openAskWithTimelineDraft(context, ref, selectedEvent),
-                    beforePortraitNavigate: () {
-                      SystemChrome.setPreferredOrientations(const []);
-                      SystemChrome.setEnabledSystemUIMode(
-                        SystemUiMode.edgeToEdge,
-                      );
-                    },
-                  ),
-          ),
-
-          if (_searchOpen)
-            GraphSearchOverlay(
-              hint: '搜索年表事件、年份、角色或出处…',
-              onQuery: (q) {
-                final words = searchWords(q);
-                return [
-                  for (final e in data.events)
-                    if (words.every(
-                      (w) =>
-                          e.content.contains(w) ||
-                          e.where.contains(w) ||
-                          e.sources.any((s) => s.label.contains(w)),
-                    ))
-                      GraphSearchResult(
-                        id: e.id,
-                        title: e.content.split('\n').first,
-                        subtitle: e.where,
-                      ),
-                ];
-              },
-              onSelect: (hit) {
-                final ev = data.byId(hit.id);
-                if (ev != null) _selectEvent(data, ev);
-              },
-              onClose: () => setState(() => _searchOpen = false),
-            ),
-        ],
+          ],
+        ),
       ),
-    ),
     );
   }
 
@@ -718,12 +739,11 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
     ];
     return HexGraphViewport(
       key: const ValueKey('timeline-macro-viewport'),
+      onRotate: () => _centerMacro(data, animate: false),
       camera: _camera,
       worldSize: layout.worldSize,
       hexRadius: layout.radius,
       hexOrigin: layout.origin,
-      minScale: 0.65,
-      maxScale: 1.8,
       onTapBlank: () => setState(() => _hudHidden = !_hudHidden),
       onDoubleTapReset: () => _centerMacro(data, animate: true),
       worldPainter: MacroCenterLinkedHexPainter(
@@ -755,7 +775,6 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
     TerraTimeline data,
     HexMicroGraphData layout,
     List<TimelineEvent> events,
-    SpeakerMatcher? matcher,
   ) {
     final byId = {for (final e in events) e.id: e};
     final itemBounds = [for (final n in layout.nodes) n.cardBounds];
@@ -765,10 +784,17 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
       worldSize: layout.worldSize,
       hexRadius: layout.radius,
       hexOrigin: layout.origin,
-      minScale: 0.75,
-      maxScale: 1.6,
-      zoomOutThreshold: 0.78,
-      onZoomOutToMacro: () => _exitToMacro(data),
+      revealNodes: true,
+      onRotate: () {
+        if (events.isNotEmpty) {
+          _focusMicroNode(
+            data,
+            _selectedEventId ?? events.first.id,
+            drawerOpen: _selectedEventId != null,
+            animate: false,
+          );
+        }
+      },
       onTapBlank: () => setState(() => _hudHidden = !_hudHidden),
       extraRightPad: _selectedEventId != null ? 368.0 : 0.0,
       worldPainter: MicroStrictHexEdgePainter(
@@ -787,7 +813,6 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
           key: ValueKey('micro-node-${spec.id}'),
           spec: spec,
           event: ev,
-          matcher: matcher,
           onTap: () => _selectEvent(data, ev),
         );
       },
@@ -798,13 +823,18 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
   /// upgraded with the same full hybrid source resolver links.
   Widget _buildPortraitFallback(BuildContext context, TerraTimeline data) {
     final theme = ref.watch(themeProvider);
-    final runtimeResolver = ref.watch(terraTimelineResolverProvider).valueOrNull;
+    final runtimeResolver =
+        ref.watch(terraTimelineResolverProvider).valueOrNull;
     final names = ref.watch(highlightNamesProvider).valueOrNull;
-    final matcher = names != null && names.isNotEmpty ? SpeakerMatcher(names) : null;
+    final matcher =
+        names != null && names.isNotEmpty ? SpeakerMatcher(names) : null;
     final scopedSet = _scopedIds?.toSet();
     final baseEvents = scopedSet == null
         ? data.events
-        : [for (final e in data.events) if (scopedSet.contains(e.id)) e];
+        : [
+            for (final e in data.events)
+              if (scopedSet.contains(e.id)) e,
+          ];
     final groups = <String, int>{};
     for (final e in baseEvents) {
       groups.update(timelineGroupOf(e), (n) => n + 1, ifAbsent: () => 1);
@@ -813,6 +843,15 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
         _portraitGroup != null && groups.containsKey(_portraitGroup)
             ? _portraitGroup
             : null;
+    if (_lastVisibleEra != activePortraitGroup) {
+      _lastVisibleEra = activePortraitGroup;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final selected = _eraKey.currentContext;
+        if (selected != null) {
+          Scrollable.ensureVisible(selected, alignment: 0.5);
+        }
+      });
+    }
     final words = searchWords(_portraitQuery);
     final shown = [
       for (final e in baseEvents)
@@ -838,13 +877,49 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
       items.add(e);
     }
 
+    // Anchor a deep link without building every preceding variable-height row.
+    final target = items
+        .indexWhere((it) => it is TimelineEvent && it.id == _selectedEventId);
+    final start = target > 1 && words.isEmpty ? target : 0;
+    Widget eventRow(TimelineEvent event) => _PortraitEventTile(
+          key: ValueKey('portrait-${event.id}'),
+          event: event,
+          marked: event.id == _selectedEventId,
+          words: words,
+          theme: theme,
+          matcher: matcher,
+          runtimeResolver: runtimeResolver,
+          onOpenSource: (source) =>
+              _openSource(context, event, source, runtimeResolver),
+        );
+
+    Widget buildItem(int i) {
+      final it = items[i];
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: it is String
+            ? GroupHeading(title: it, count: groups[it])
+            : eventRow(it as TimelineEvent),
+      );
+    }
+
     return LibraryScaffold(
       title: context.t.terraTimelineTitle,
       actions: [
         SquareIconButton(
           icon: Icons.screen_rotation_sharp,
           tooltip: '切换横屏图谱',
-          onPressed: () => setState(() => _landscapeMode = true),
+          onPressed: () {
+            _lastVisibleEra = null;
+            if (activePortraitGroup == null) {
+              _exitToMacro(data);
+            } else {
+              final focus =
+                  shown.where((e) => e.id == _selectedEventId).firstOrNull;
+              _enterGroup(data, activePortraitGroup, selectEventId: focus?.id);
+            }
+            setState(() => _landscapeMode = true);
+          },
         ),
       ],
       body: Column(
@@ -876,6 +951,7 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
               ),
             ),
           FilterField(
+            controller: _filterController,
             hint: context.t.terraTimelineFilterHint,
             onChanged: (v) {
               _portraitDebounce?.cancel();
@@ -885,25 +961,27 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
               );
             },
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-            child: Wrap(
-              spacing: 8,
-              children: [
-                FilterBlock(
-                  label: context.t.libraryAllEntries,
-                  count: baseEvents.length,
-                  selected: activePortraitGroup == null,
-                  onTap: () => setState(() => _portraitGroup = null),
-                ),
-                for (final g in groups.entries)
-                  FilterBlock(
-                    label: g.key,
-                    count: g.value,
-                    selected: activePortraitGroup == g.key,
-                    onTap: () => setState(() => _portraitGroup = g.key),
-                  ),
-              ],
+          SizedBox(
+            height: 52,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  for (final group in <String?>[null, ...groups.keys])
+                    Padding(
+                      key: group == activePortraitGroup ? _eraKey : null,
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FilterBlock(
+                        label: group ?? context.t.libraryAllEntries,
+                        count:
+                            group == null ? baseEvents.length : groups[group],
+                        selected: activePortraitGroup == group,
+                        onTap: () => setState(() => _portraitGroup = group),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
           Expanded(
@@ -912,38 +990,85 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
                     icon: Icons.search_off_sharp,
                     title: context.t.libraryNoResults,
                   )
-                : ListView.builder(
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      0,
-                      16,
-                      24 + MediaQuery.paddingOf(context).bottom,
-                    ),
-                    itemCount: items.length,
-                    itemBuilder: (context, i) {
-                      final it = items[i];
-                      if (it is String) {
-                        return GroupHeading(title: it, count: groups[it]);
-                      }
-                      final e = it as TimelineEvent;
-                      return _PortraitEventTile(
-                        key: e.id == _selectedEventId
-                            ? _portraitFocusKey
-                            : ValueKey('portrait-${e.id}'),
-                        event: e,
-                        marked: e.id == _selectedEventId,
-                        words: words,
-                        theme: theme,
-                        matcher: matcher,
-                        runtimeResolver: runtimeResolver,
-                        onOpenSource: (s) =>
-                            _openSource(context, e, s, runtimeResolver),
-                      );
-                    },
+                : CustomScrollView(
+                    key: ValueKey((activePortraitGroup, _portraitQuery, start)),
+                    center: const ValueKey('timeline-start'),
+                    slivers: [
+                      if (start > 0)
+                        SliverList.builder(
+                          itemCount: start,
+                          itemBuilder: (_, i) => buildItem(start - i - 1),
+                        ),
+                      SliverList.builder(
+                        key: const ValueKey('timeline-start'),
+                        itemCount: items.length - start,
+                        itemBuilder: (_, i) => buildItem(start + i),
+                      ),
+                      SliverToBoxAdapter(
+                        child: SizedBox(
+                            height: 24 + MediaQuery.paddingOf(context).bottom,),
+                      ),
+                    ],
                   ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _TimelineArtActions extends ConsumerWidget {
+  const _TimelineArtActions(this.event, {this.portrait = false});
+  final TimelineEvent event;
+  final bool portrait;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shot = ref.watch(timelineArtProvider).valueOrNull?[event.id];
+    final preview = portrait
+        ? ref.watch(visibleTimelineArtProvider(event.id)).valueOrNull
+        : null;
+    Future<void> save(StoryArtShot? choice) async {
+      try {
+        await ref.read(timelineArtProvider.notifier).assign(event.id, choice);
+      } catch (_) {
+        if (context.mounted) showToast(context, '图片设置保存失败，请重试');
+      }
+    }
+
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (preview != null)
+          SizedBox(
+            width: 44,
+            height: 44,
+            child: StoryArtComposite(preview, fit: BoxFit.cover),
+          ),
+        AppButton(
+          shot == null ? '设置节点图片' : '更换节点图片',
+          icon: Icons.image_sharp,
+          kind: ButtonKind.quiet,
+          small: true,
+          onPressed: () async {
+            final choice = await pushSubpageFromGraph(
+              context,
+              smoothPageRoute<StoryArtShot>(
+                builder: (_) =>
+                    const StoryArtGalleryPage(pickTimelineArt: true),
+              ),
+            );
+            if (choice != null && context.mounted) await save(choice);
+          },
+        ),
+        if (shot != null)
+          AppButton(
+            '恢复文字',
+            small: true,
+            kind: ButtonKind.quiet,
+            onPressed: () => save(null),
+          ),
+      ],
     );
   }
 }
@@ -953,35 +1078,20 @@ class _TimelineMicroCard extends ConsumerWidget {
     super.key,
     required this.spec,
     required this.event,
-    required this.matcher,
     required this.onTap,
   });
 
   final MicroNodeSpec spec;
   final TimelineEvent event;
-  final SpeakerMatcher? matcher;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final storyId = event.sources
-        .map((s) => s.storyId)
-        .whereType<String>()
-        .firstOrNull;
-    final firstSpeaker = matcher
-        ?.runs(event.content)
-        .where((r) => r.isName)
-        .map((r) => r.text)
-        .firstOrNull;
-    final thumb = ref
-        .watch(
-          timelineEventThumbProvider((storyId: storyId, speaker: firstSpeaker)),
-        )
-        .valueOrNull;
+    final thumb = ref.watch(visibleTimelineArtProvider(event.id)).valueOrNull;
     return CompactSquareNodeTile(
       spec: spec,
-      imageProvider: thumb == null ? null : MemoryImage(thumb.bytes),
-      isPortrait: thumb?.isPortrait ?? true,
+      artwork:
+          thumb == null ? null : StoryArtComposite(thumb, fit: BoxFit.cover),
       onTap: onTap,
     );
   }
@@ -1017,21 +1127,7 @@ class _TimelineEventInspector extends ConsumerWidget {
     final hasPrev = idx > 0;
     final hasNext = idx >= 0 && idx + 1 < navList.length;
 
-    final storyId = event.sources
-        .map((s) => s.storyId)
-        .whereType<String>()
-        .firstOrNull;
-    final firstSpeaker = matcher
-        ?.runs(event.content)
-        .where((r) => r.isName)
-        .map((r) => r.text)
-        .firstOrNull;
-    final thumb = ref
-        .watch(
-          timelineEventThumbProvider((storyId: storyId, speaker: firstSpeaker)),
-        )
-        .valueOrNull;
-
+    final thumb = ref.watch(visibleTimelineArtProvider(event.id)).valueOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1051,17 +1147,7 @@ class _TimelineEventInspector extends ConsumerWidget {
                     color: const Color(0xFF23272E),
                     border: Border.all(color: const Color(0xFFFFFFFF)),
                   ),
-                  child: ClipRect(
-                    child: Transform.scale(
-                      scale: thumb.isPortrait ? 1.75 : 1.0,
-                      alignment: const Alignment(0, -0.58),
-                      child: Image.memory(
-                        thumb.bytes,
-                        fit: BoxFit.cover,
-                        alignment: Alignment.topCenter,
-                      ),
-                    ),
-                  ),
+                  child: StoryArtComposite(thumb, fit: BoxFit.cover),
                 ),
                 const SizedBox(width: 10),
               ],
@@ -1147,26 +1233,39 @@ class _TimelineEventInspector extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (matcher != null)
-                  NameLinkedText(
-                    event.content,
-                    matcher: matcher,
-                    style: readingStyle(theme, size: 13.5).copyWith(height: 1.55),
-                    underline: theme.accentPrimary,
-                    onName: (name, anchor) => showPortraitPreview(
-                      context,
-                      speaker: name,
-                      origin: PortraitOrigin.materials,
-                      anchor: anchor,
-                      beforeNavigate: beforePortraitNavigate,
-                    ),
-                    onHold: (_, __) {},
-                  )
-                else
-                  Text(
-                    event.content,
-                    style: readingStyle(theme, size: 13.5).copyWith(height: 1.55),
-                  ),
+                EvidenceSource(
+                        LibraryRef.record(event.id),
+                        [
+                          context.t.terraTimelineTitle,
+                          event.heading ?? event.era,
+                          if (event.timeLabel != null) event.timeLabel!,
+                        ].join(' · '),
+                        'timeline',)
+                    .unit(
+                  event.content,
+                  matcher != null
+                      ? NameLinkedText(
+                          event.content,
+                          matcher: matcher,
+                          style: readingStyle(theme, size: 13.5)
+                              .copyWith(height: 1.55),
+                          underline: theme.accentPrimary,
+                          onName: (name, anchor) => showPortraitPreview(
+                            context,
+                            speaker: name,
+                            origin: PortraitOrigin.materials,
+                            anchor: anchor,
+                            beforeNavigate: beforePortraitNavigate,
+                          ),
+                          onHold: null,
+                        )
+                      : Text(
+                          event.content,
+                          style: readingStyle(theme, size: 13.5)
+                              .copyWith(height: 1.55),
+                        ),
+                ),
+                _TimelineArtActions(event),
                 if (event.sources.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Text(
@@ -1217,7 +1316,9 @@ class _TimelineEventInspector extends ConsumerWidget {
                   enabled: hasPrev,
                   builder: (_, pressed) => GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: hasPrev ? withHaptic(() => onStep(navList[idx - 1])) : null,
+                    onTap: hasPrev
+                        ? withHaptic(() => onStep(navList[idx - 1]))
+                        : null,
                     child: SizedBox(
                       width: 48,
                       height: 48,
@@ -1232,7 +1333,8 @@ class _TimelineEventInspector extends ConsumerWidget {
                           child: Icon(
                             Icons.chevron_left_sharp,
                             size: 18,
-                            color: hasPrev ? theme.textPrimary : theme.textMuted,
+                            color:
+                                hasPrev ? theme.textPrimary : theme.textMuted,
                           ),
                         ),
                       ),
@@ -1255,7 +1357,9 @@ class _TimelineEventInspector extends ConsumerWidget {
                   enabled: hasNext,
                   builder: (_, pressed) => GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: hasNext ? withHaptic(() => onStep(navList[idx + 1])) : null,
+                    onTap: hasNext
+                        ? withHaptic(() => onStep(navList[idx + 1]))
+                        : null,
                     child: SizedBox(
                       width: 48,
                       height: 48,
@@ -1270,7 +1374,8 @@ class _TimelineEventInspector extends ConsumerWidget {
                           child: Icon(
                             Icons.chevron_right_sharp,
                             size: 18,
-                            color: hasNext ? theme.textPrimary : theme.textMuted,
+                            color:
+                                hasNext ? theme.textPrimary : theme.textMuted,
                           ),
                         ),
                       ),
@@ -1303,8 +1408,7 @@ class _InspectorSourceRow extends StatelessWidget {
     final r = resolved;
     if (r == null) return '文本';
     return switch (r.kind) {
-      TimelineLinkKind.story =>
-        source.label.contains('密录') ? '密录' : '剧情',
+      TimelineLinkKind.story => source.label.contains('密录') ? '密录' : '剧情',
       TimelineLinkKind.entry => r.id.startsWith('operator:')
           ? '干员'
           : (r.id.startsWith('module:')
@@ -1491,7 +1595,8 @@ class _MacroEraScrubber extends StatelessWidget {
                   style: sairaStyle(
                     size: 12,
                     weight: hi ? 800 : 600,
-                    color: hi ? const Color(0xFF0D0D0D) : const Color(0xFFD1D5DB),
+                    color:
+                        hi ? const Color(0xFF0D0D0D) : const Color(0xFFD1D5DB),
                   ),
                 ),
               ),
@@ -1531,14 +1636,16 @@ class _PortraitEventTile extends StatelessWidget {
       children: [
         Container(
           decoration: BoxDecoration(
+            color: theme.surfaceElevated,
             border: Border(
               left: BorderSide(
-                color: marked ? theme.trace : Colors.transparent,
-                width: 3,
+                color: marked ? theme.trace : theme.divider,
+                width: marked ? 3 : 1,
               ),
             ),
           ),
-          padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
           child: SearchMarks(
             words: words,
             child: Column(
@@ -1561,22 +1668,34 @@ class _PortraitEventTile extends StatelessWidget {
                       ],
                     ),
                   ),
-                if (matcher != null && words.isEmpty)
-                  NameLinkedText(
-                    event.content,
-                    matcher: matcher,
-                    style: readingStyle(theme, size: 15),
-                    underline: theme.accentPrimary,
-                    onName: (name, anchor) => showPortraitPreview(
-                      context,
-                      speaker: name,
-                      origin: PortraitOrigin.materials,
-                      anchor: anchor,
-                    ),
-                    onHold: (_, __) {},
-                  )
-                else
-                  MarkedText(event.content, style: readingStyle(theme, size: 15)),
+                EvidenceSource(
+                        LibraryRef.record(event.id),
+                        [
+                          context.t.terraTimelineTitle,
+                          event.heading ?? event.era,
+                          if (event.timeLabel != null) event.timeLabel!,
+                        ].join(' · '),
+                        'timeline',)
+                    .unit(
+                  event.content,
+                  matcher != null && words.isEmpty
+                      ? NameLinkedText(
+                          event.content,
+                          matcher: matcher,
+                          style: readingStyle(theme, size: 15),
+                          underline: theme.accentPrimary,
+                          onName: (name, anchor) => showPortraitPreview(
+                            context,
+                            speaker: name,
+                            origin: PortraitOrigin.materials,
+                            anchor: anchor,
+                          ),
+                          onHold: null,
+                        )
+                      : MarkedText(event.content,
+                          style: readingStyle(theme, size: 15),),
+                ),
+                _TimelineArtActions(event, portrait: true),
                 if (event.sources.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   for (final s in event.sources)
@@ -1610,7 +1729,6 @@ class _PortraitEventTile extends StatelessWidget {
             ),
           ),
         ),
-        rowDivider(theme),
       ],
     );
   }

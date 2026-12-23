@@ -1,5 +1,6 @@
+import 'dart:ui';
+
 import 'package:arklores/core/library/library_queries.dart';
-import 'package:arklores/features/library/hex_graph/hex_geometry.dart';
 import 'package:arklores/features/library/hex_graph/storyline_graph_layout.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -28,6 +29,30 @@ StorylineNode _node(
     );
 
 void main() {
+  test('hex silhouettes fit the card and stay stable for each story', () {
+    for (final card in [
+      const Rect.fromLTWH(22, 48, 130, 50),
+      const Rect.fromLTWH(80, 30, 142, 62),
+      const Rect.fromLTWH(88, 20, 210, 70),
+    ]) {
+      final shapes = <String>{};
+      for (var i = 0; i < 20; i++) {
+        final patch = StoryPatch(card, 'story-$i');
+        final bounds = patch.fill.getBounds();
+        expect(bounds.left, greaterThanOrEqualTo(card.left));
+        expect(bounds.right, lessThanOrEqualTo(card.right));
+        expect(card.top - bounds.top, inInclusiveRange(10, 13));
+        expect(bounds.bottom - card.bottom, inInclusiveRange(10, 13));
+        expect(
+          StoryPatch(card, 'story-$i').fill.getBounds(),
+          bounds,
+        );
+        shapes.add(bounds.toString());
+      }
+      expect(shapes.length, greaterThan(1));
+    }
+  });
+
   final cMain1 = _col('m1', '黑暗时代·下', kind: 'main');
   final cMain2 = _col('m2', '离解复合', kind: 'main');
   final cArk1 = _col('a1', '生于黑夜');
@@ -112,117 +137,95 @@ void main() {
     ),
   ];
 
-  test('extractStorylineCrossEdges outputs only real cross-links with zero fake edges', () {
-    final edges = extractStorylineCrossEdges(groups);
-    expect(
-      edges.any((e) => e.fromId == 'sui' || e.toId == 'sui'),
-      isFalse,
-    );
-    expect(
-      edges.any((e) => e.fromId == 'summer' || e.toId == 'summer'),
-      isFalse,
-    );
-    expect(
-      edges.any(
-        (e) =>
-            e.fromId == 'ark' &&
-            e.toId == 'main' &&
-            !e.bidirectional &&
-            e.weight == 2,
-      ),
-      isTrue,
-    );
-    expect(
-      edges.any(
-        (e) =>
-            (e.fromId == 'main' && e.toId == 'blaze' ||
-                e.fromId == 'blaze' && e.toId == 'main') &&
-            e.bidirectional,
-      ),
-      isTrue,
-    );
-    expect(
-      edges.any((e) => e.fromId == 'rhine' && e.toId == 'kjerag'),
-      isTrue,
-    );
-  });
-
-  test('macro storyline layout has zero overlapping cells and strict hex-edge paths', () {
-    final layout = buildStorylineMacroLayout(groups);
-    expect(layout.clusters.length, groups.length);
-
-    final seenCells = <HexCoord>{};
-    for (final c in layout.clusters) {
-      for (final h in c.cells) {
-        expect(seenCells.add(h), isTrue, reason: 'Duplicate hex cell $h in ${c.id}');
-      }
-    }
-
-    final graph = HexVertexGraph(
-      radius: layout.radius,
-      origin: layout.origin,
-      bounds: layout.worldSize,
-    );
-    final blockedEdges = <String>{
-      for (final c in layout.clusters) ...graph.allClusterEdgesOf(c.cells),
-    };
-    final interiorVerts = <String>{
-      for (final c in layout.clusters) ...graph.interiorVerticesOf(c.cells),
-    };
-    final byId = {for (final c in layout.clusters) c.id: c};
-    for (final e in layout.edges) {
-      final ca = byId[e.fromCluster]!;
-      final cb = byId[e.toCluster]!;
-      final centerA = hexClusterCenter(ca.cells, layout.radius, layout.origin);
-      final centerB = hexClusterCenter(cb.cells, layout.radius, layout.origin);
-      final start = graph.centerAlignedPort(ca.cells, centerA, centerB, blockedEdges);
-      final goal = graph.centerAlignedPort(cb.cells, centerB, centerA, blockedEdges);
-      final pts = graph.findHexEdgePath(
-        start,
-        goal,
-        hardBlockedVerts: interiorVerts,
-        blockedEdges: blockedEdges,
-      );
-      expect(pts.length, greaterThanOrEqualTo(2));
-    }
-  });
-
-  test('micro storyline layout zigzags CONTINUE chains with BEFORE/AFTER portals and keeps DISCRETE unchained',
+  test('all sets appear once in their row with exact cross-story endpoints',
       () {
-    final blaze = groups.firstWhere((g) => g.id == 'blaze');
-    final micro = buildStorylineMicroLayout(blaze);
-    expect(micro.nodes.length, blaze.nodes.length);
-
-    // Zero pairwise bounding-box overlap and zero collision with PhaseHeaderSpec bar (y <= 101)
-    for (var i = 0; i < micro.nodes.length; i++) {
+    final map = StoryRows(groups);
+    expect(map.cells.length, groups.expand((g) => g.primaryCollections).length);
+    expect(
+      map.links.map((e) => (e.from.collection.id, e.to.collection.id)),
+      unorderedEquals([
+        ('m2', 'b1'),
+        ('a1', 'm1'),
+        ('m1', 'b1'),
+        ('b1', 'm2'),
+        ('r1', 'k1'),
+      ]),
+    );
+    expect(map.sequence.length, 3);
+    expect(map.sequence.where((e) => e.from.group.id == 'summer'), isEmpty);
+    for (final row in map.cells) {
       expect(
-        micro.nodes[i].cardBounds.top,
-        greaterThanOrEqualTo(102.0),
-        reason:
-            'Storyline node ${micro.nodes[i].title} top ${micro.nodes[i].cardBounds.top} collides with phase header bar',
+        (row.center.dy - StoryRows.y(row.row)).abs(),
+        row.group.isContinuous && row.group.primaryCollections.length > 1
+            ? StoryCell.stagger
+            : 0,
       );
-      for (var j = i + 1; j < micro.nodes.length; j++) {
+    }
+  });
+
+  test('only the selected story exposes its own prerequisites and successors',
+      () {
+    final rows = StoryRows(groups);
+    StoryCell cell(String id) =>
+        rows.cells.singleWhere((c) => c.collection.id == id);
+    expect(rows.directLinks(null), isEmpty);
+    expect(
+      rows
+          .directLinks(cell('m1'))
+          .map((e) => (e.from.collection.id, e.to.collection.id)),
+      unorderedEquals([('a1', 'm1'), ('m1', 'b1')]),
+    );
+    expect(rows.directLinks(cell('r1')).single.to, cell('k1'));
+    expect(rows.directLinks(cell('s1')), isEmpty);
+    expect(rows.sequence, hasLength(3));
+  });
+
+  test('15 rows have separate cards and links never cross a card interior', () {
+    final rows = StoryRows([
+      ...groups,
+      for (var i = groups.length; i < 15; i++)
+        StorylineGroup(
+          id: 'g$i',
+          name: '组$i',
+          type: 'CONTINUE',
+          sortOrder: i,
+          nodes: [
+            _node('before$i', cMain1, 'BEFORE', 0),
+            for (var j = 0; j < i; j++)
+              _node('n$i-$j', _col('c$i-$j', '故事$j'), 'STORY_SET', j + 1),
+          ],
+        ),
+    ]);
+    for (final edge in rows.sequence) {
+      final path = rows.sequenceRoute(edge);
+      expect(path.first, edge.from.posterCenter.translate(27, 0));
+      expect(path.last, edge.to.posterCenter.translate(-27, 0));
+      expect(path.length, 8);
+      for (var i = 1; i < path.length; i++) {
+        final delta = path[i] - path[i - 1];
+        expect(delta.dx, greaterThan(0));
         expect(
-          micro.nodes[i].cardBounds.overlaps(micro.nodes[j].cardBounds),
-          isFalse,
-          reason:
-              'Overlap between ${micro.nodes[i].title} and ${micro.nodes[j].title}',
+          delta.dy.abs() / delta.dx,
+          closeTo(i.isOdd ? 0 : 1.732050808, 0.000001),
         );
       }
     }
-
-    // Main chain zigzags vertically (>= 50px swing)
-    final mainEdges = micro.edges.where((e) => e.active).toList();
-    expect(mainEdges.length, 2);
-    final byId = {for (final n in micro.nodes) n.id: n};
-    for (final e in mainEdges) {
-      expect((byId[e.fromId]!.pos.dy - byId[e.toId]!.pos.dy).abs(), greaterThan(50));
+    final bounds = <Rect>[];
+    for (final c in rows.cells) {
+      expect(bounds.any(c.bounds.overlaps), isFalse);
+      expect((Offset.zero & rows.size).contains(c.bounds.bottomRight), isTrue);
+      bounds.add(c.bounds.deflate(1));
     }
-
-    // DISCRETE storyline has zero fake main-chain edges
-    final summer = groups.firstWhere((g) => g.id == 'summer');
-    final discreteMicro = buildStorylineMicroLayout(summer);
-    expect(discreteMicro.nodes.length, 2);
-    expect(discreteMicro.edges, isEmpty);
+    for (final link in rows.links) {
+      final path = rows.route(link);
+      expect(path.first.dy, link.from.bounds.bottom);
+      expect(path[1].dy, greaterThan(path.first.dy));
+      expect(path.last.dy, link.to.bounds.top);
+      expect(path[path.length - 2].dy, lessThan(path.last.dy));
+      for (var i = 1; i < path.length; i++) {
+        final segment = Rect.fromPoints(path[i - 1], path[i]).inflate(0.5);
+        expect(bounds.any(segment.overlaps), isFalse);
+      }
+    }
   });
 }

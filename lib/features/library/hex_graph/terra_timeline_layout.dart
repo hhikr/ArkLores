@@ -351,8 +351,7 @@ HexMicroGraphData buildTimelineMicroLayout(
 
   final nodes = <MicroNodeSpec>[];
   final edges = <MicroEdgeSpec>[];
-  final phaseRanges = <String, ({double left, double right, int count})>{};
-  final phaseOrder = <String>[];
+  final phaseRanges = <({String key, double left, double right, int count})>[];
 
   String? prevAnchorId;
   var maxRight = 915.0;
@@ -362,9 +361,11 @@ HexMicroGraphData buildTimelineMicroLayout(
     final col = i * 5;
     final isLow = i.isEven;
     final anchorRow = isLow ? 1 : -1;
-    final anchorPos = hexCenter(HexCoord.offset(col, anchorRow), radius, origin);
+    final anchorPos =
+        hexCenter(HexCoord.offset(col, anchorRow), radius, origin);
 
-    final anchorHighlighted = !hasScope || scopedEventIds.contains(slot.anchor.id);
+    final anchorHighlighted =
+        !hasScope || scopedEventIds.contains(slot.anchor.id);
     nodes.add(
       MicroNodeSpec(
         id: slot.anchor.id,
@@ -400,7 +401,8 @@ HexMicroGraphData buildTimelineMicroLayout(
     if (slot.upper != null) {
       slotEvents++;
       final upperRow = anchorRow - 3;
-      final upperPos = hexCenter(HexCoord.offset(col, upperRow), radius, origin);
+      final upperPos =
+          hexCenter(HexCoord.offset(col, upperRow), radius, origin);
       final hi = !hasScope || scopedEventIds.contains(slot.upper!.id);
       nodes.add(
         MicroNodeSpec(
@@ -428,7 +430,8 @@ HexMicroGraphData buildTimelineMicroLayout(
     if (slot.lower != null) {
       slotEvents++;
       final lowerRow = anchorRow + 3;
-      final lowerPos = hexCenter(HexCoord.offset(col, lowerRow), radius, origin);
+      final lowerPos =
+          hexCenter(HexCoord.offset(col, lowerRow), radius, origin);
       final hi = !hasScope || scopedEventIds.contains(slot.lower!.id);
       nodes.add(
         MicroNodeSpec(
@@ -457,26 +460,28 @@ HexMicroGraphData buildTimelineMicroLayout(
     final pKey = slot.phaseKey;
     final left = anchorPos.dx - 52;
     final right = anchorPos.dx + 52;
-    if (!phaseRanges.containsKey(pKey)) {
-      phaseOrder.add(pKey);
-      phaseRanges[pKey] = (left: left, right: right, count: slotEvents);
+    // Only group adjacent columns. A second unknown-date range must not
+    // extend its header across intervening months.
+    if (phaseRanges.isNotEmpty && phaseRanges.last.key == pKey) {
+      final prior = phaseRanges.removeLast();
+      phaseRanges.add((
+        key: pKey,
+        left: prior.left,
+        right: right,
+        count: prior.count + slotEvents
+      ),);
     } else {
-      final cur = phaseRanges[pKey]!;
-      phaseRanges[pKey] = (
-        left: math.min(cur.left, left),
-        right: math.max(cur.right, right),
-        count: cur.count + slotEvents,
-      );
+      phaseRanges.add((key: pKey, left: left, right: right, count: slotEvents));
     }
 
     if (right + 120 > maxRight) maxRight = right + 120;
   }
 
   final phases = <PhaseHeaderSpec>[
-    for (var i = 0; i < phaseOrder.length; i++)
+    for (var i = 0; i < phaseRanges.length; i++)
       () {
-        final k = phaseOrder[i];
-        final r = phaseRanges[k]!;
+        final r = phaseRanges[i];
+        final k = r.key;
         return PhaseHeaderSpec(
           left: r.left,
           right: math.max(r.right, r.left + 108),
@@ -494,7 +499,7 @@ HexMicroGraphData buildTimelineMicroLayout(
     nodes: nodes,
     edges: edges,
     phases: phases,
-    worldSize: Size(maxRight, 468),
+    worldSize: Size(maxRight, 480),
     radius: radius,
     origin: origin,
     watermark: wm,
@@ -539,13 +544,13 @@ String _shortDateCode(TimelineEvent e) {
   final m = RegExp(r'(\d{1,2})\s*月').firstMatch(label);
   if (m != null) return '${m.group(1)!.padLeft(2, '0')}.??';
   if (e.yearFrom != null) return '${e.yearFrom}';
-  return 'LOG';
+  return e.timeLabel?.trim().isNotEmpty == true ? e.timeLabel!.trim() : '时间未知';
 }
 
 String _shortEventTitle(String content) {
   final firstLine = content.split('\n').first.trim();
   final cleaned = firstLine.replaceAll(RegExp(r'[，。；、：:].*$'), '').trim();
   final pick = cleaned.length >= 4 ? cleaned : firstLine;
-  if (pick.length <= 8) return pick;
-  return '${pick.substring(0, 7)}…';
+  if (pick.length <= 12) return pick;
+  return '${pick.substring(0, 11)}…';
 }
