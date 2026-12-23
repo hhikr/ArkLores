@@ -16,8 +16,9 @@ const autoUpdateCheckInterval = Duration(hours: 24);
 final appUpdaterProvider = Provider<AppUpdater>((ref) => AppUpdater());
 final appInstallerProvider = Provider<AppInstaller>((ref) => AppInstaller());
 
-/// The running app's version (tests put in another).
+/// The running app's version and build (tests put in others).
 final currentAppVersionProvider = Provider<String>((ref) => appVersion);
+final currentAppBuildProvider = Provider<int>((ref) => appBuild);
 
 /// Whether the app prompts about a new version (default on), loaded at
 /// startup.
@@ -74,6 +75,7 @@ final appUpdateProvider =
     installer: ref.watch(appInstallerProvider),
     settings: ref.watch(settingsServiceProvider),
     currentVersion: ref.watch(currentAppVersionProvider),
+    currentBuild: ref.watch(currentAppBuildProvider),
   ),
 );
 
@@ -83,30 +85,52 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
     required this.installer,
     required this.settings,
     required this.currentVersion,
+    this.currentBuild = appBuild,
   }) : super(const AppUpdateState());
 
   final AppUpdater updater;
   final AppInstaller installer;
   final SettingsService settings;
   final String currentVersion;
+  final int currentBuild;
 
   GameDataDownloadToken? _token;
   File? _apk;
+  String? _apkSha;
   bool _handingOver = false;
 
-  /// Looks for a newer release. Returns it, or null (none, or the check
+  /// Looks for a newer release (by semantic version, Android build number, or
+  /// same-version APK SHA-256 change). Returns it, or null (none, or the check
   /// failed: the state says which).
   Future<AppRelease?> check({DateTime? checkedAt}) async {
     if (state.busy) return null;
     state = const AppUpdateState(phase: AppUpdatePhase.checking);
     _apk = null;
+    _apkSha = null;
     try {
       // Failed attempts also count towards the daily automatic limit.
       await settings.saveLastUpdateCheck(checkedAt ?? DateTime.now());
       final latest = await updater.latest();
-      final current = parseAppVersion(currentVersion);
-      final newer = latest != null &&
-          (current == null || compareAppVersions(latest.version, current) > 0);
+      var newer = latest != null &&
+          latest.isNewerThan(
+            currentVersion: currentVersion,
+            currentBuild: currentBuild,
+          );
+      if (!newer &&
+          latest != null &&
+          latest.build == null &&
+          latest.isSameVersion(currentVersion)) {
+        final installedSha =
+            await settings.loadInstalledReleaseSha(currentVersion);
+        if (installedSha != null) {
+          try {
+            final remoteSha = await updater.expectedSha(latest);
+            newer = remoteSha != installedSha;
+          } catch (_) {
+            // SHA check is best-effort for buildless same-version releases.
+          }
+        }
+      }
       if (!mounted) return null;
       state = newer
           ? AppUpdateState(phase: AppUpdatePhase.available, release: latest)
@@ -183,6 +207,7 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
               );
             }
           },
+          onVerified: (sha) => _apkSha = sha,
         ),
       );
       _apk = apk;
@@ -246,6 +271,10 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
       }
       try {
         await installer.install(apk);
+        final sha = _apkSha;
+        if (sha != null) {
+          await settings.saveInstalledReleaseSha(release.versionName, sha);
+        }
         if (mounted) {
           state = AppUpdateState(phase: AppUpdatePhase.ready, release: release);
         }

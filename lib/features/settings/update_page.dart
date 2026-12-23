@@ -136,9 +136,13 @@ class _UpdateStatus extends ConsumerWidget {
     if (release != null &&
         s.phase != AppUpdatePhase.upToDate &&
         s.phase != AppUpdatePhase.checking) {
+      final currentVersion = ref.watch(currentAppVersionProvider);
+      final label = release.build != null && release.isSameVersion(currentVersion)
+          ? t.updateVersionBuild(release.versionName, release.build!)
+          : release.versionName;
       children.add(
         Text(
-          t.updateAvailable(release.versionName),
+          t.updateAvailable(label),
           key: const ValueKey('update-available'),
           style: theme.heading(17),
         ),

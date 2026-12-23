@@ -33,10 +33,13 @@ void main() {
     final settings = SettingsService();
     var requests = 0;
     final updater = AppUpdater(
+      checkRetryDelay: Duration.zero,
       client: () => MockClient((request) async {
-        requests++;
-        expect(request.url.host, 'api.github.com');
-        return http.Response('rate limited', 403);
+        if (request.url.host == 'api.github.com') {
+          requests++;
+          return http.Response('rate limited', 403);
+        }
+        return http.Response('unavailable', 503);
       }),
     );
     AppUpdateNotifier create() => AppUpdateNotifier(
@@ -128,5 +131,62 @@ void main() {
     expect(calls.where((c) => c == 'install'), hasLength(1));
     await notifier.onResumed();
     expect(calls.where((c) => c == 'install'), hasLength(1));
+    expect(
+      await SettingsService().loadInstalledReleaseSha('0.21.0'),
+      sha256.convert(bytes).toString(),
+    );
+  });
+
+  test('detects same-version update by build number and by buildless SHA change',
+      () async {
+    final settings = SettingsService();
+    final oldSha = '1' * 64;
+    final newSha = '2' * 64;
+    await settings.saveInstalledReleaseSha('1.2.0', oldSha);
+
+    // 1) Same version with higher build number.
+    final byBuild = AppUpdateNotifier(
+      currentVersion: '1.2.0',
+      currentBuild: 54,
+      settings: settings,
+      installer: AppInstaller(enabled: false),
+      updater: AppUpdater(
+        client: () => MockClient(
+          (_) async => http.Response(
+            jsonEncode([
+              {
+                ...appReleaseJson('1.2.0'),
+                'body': 'Hotfix\n<!-- arklores-build: 55 -->',
+              },
+            ]),
+            200,
+          ),
+        ),
+      ),
+    );
+    addTearDown(byBuild.dispose);
+    final foundBuild = await byBuild.check();
+    expect(foundBuild?.build, 55);
+    expect(byBuild.state.phase, AppUpdatePhase.available);
+
+    // 2) Same version without build number, detected via changed SHA-256.
+    final bySha = AppUpdateNotifier(
+      currentVersion: '1.2.0',
+      currentBuild: 54,
+      settings: settings,
+      installer: AppInstaller(enabled: false),
+      updater: AppUpdater(
+        client: () => MockClient((request) async {
+          if (request.url.host == 'api.github.com') {
+            return http.Response(jsonEncode([appReleaseJson('1.2.0')]), 200);
+          }
+          return http.Response('$newSha  ArkLores-1.2.0.apk\n', 200);
+        }),
+      ),
+    );
+    addTearDown(bySha.dispose);
+    final foundSha = await bySha.check();
+    expect(foundSha?.versionName, '1.2.0');
+    expect(bySha.state.phase, AppUpdatePhase.available);
   });
 }

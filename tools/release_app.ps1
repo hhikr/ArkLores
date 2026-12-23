@@ -15,9 +15,12 @@ $ProgressPreference = 'SilentlyContinue'
 Set-Location (Join-Path $PSScriptRoot '..')
 
 if (-not (Test-Path $NotesFile)) { throw "notes file not found: $NotesFile" }
-if (-not (Select-String -Path pubspec.yaml -Pattern "^version: $([regex]::Escape($Version))\+" -Quiet)) {
+$pubspec = Get-Content pubspec.yaml -Raw
+$verMatch = [regex]::Match($pubspec, "(?m)^version:\s*$([regex]::Escape($Version))\+(\d+)")
+if (-not $verMatch.Success) {
   throw "pubspec.yaml version is not $Version"
 }
+$buildNumber = $verMatch.Groups[1].Value
 if (git status --porcelain) { throw 'working tree is not clean' }
 
 $pat = (Get-Content tools\github_pat -Raw).Trim()
@@ -89,9 +92,13 @@ if (-not $Ci) {
 }
 "APK: $((Get-Item $named).Length) bytes, SHA-256 $((Get-FileHash $named -Algorithm SHA256).Hash.ToLower())"
 
+$notesBody = [IO.File]::ReadAllText((Resolve-Path $NotesFile))
+if ($notesBody -notmatch '<!--\s*arklores-build:\s*\d+\s*-->') {
+  $notesBody = $notesBody.TrimEnd() + "`n<!-- arklores-build: $buildNumber -->`n"
+}
 $body = @{
   tag_name = "v$Version"; target_commitish = $sha; name = "v$Version"
-  body = [IO.File]::ReadAllText((Resolve-Path $NotesFile)); prerelease = (-not $Stable); draft = $false
+  body = $notesBody; prerelease = (-not $Stable); draft = $false
 } | ConvertTo-Json
 $release = Invoke-RestMethod -Method Post -Headers $headers -ContentType 'application/json; charset=utf-8' `
   -Uri "$repo/releases" -Body ([Text.Encoding]::UTF8.GetBytes($body))

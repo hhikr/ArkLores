@@ -34,7 +34,7 @@ Flutter 3.47.5、Gradle 8.14.3、AGP 8.11.1、Kotlin 2.2.20、Java 17，compileS
 
 设置 → 帮助与引导，页面上直接有更新：显示当前版本和 build，可手动检查、下载并安装新版本。“新版本更新提示”默认开启，启动或回到前台时每 24 小时最多检查一次（失败的检查也计入间隔）；发现新版本时在 App 内弹窗提示（展示 Release 说明首段，提供“新版本时不提示更新”“稍后”“去更新”），不会自动下载。设置页里展示的更新简介同样仅截取 Release 说明首段。
 
-版本来自 `hhikr/ArkLores` 的公开 GitHub Releases API，不带 token。只接受非草稿、非预发布且 tag 为 `v主版本.次版本.修订号` 的 App Release，按三个整数比较；跳过 `gamedata-channel`。安装包与校验文件须分别命名为 `ArkLores-<版本>.apk` 和 `ArkLores-<版本>.apk.sha256`，与发布脚本一致。
+版本来自 `hhikr/ArkLores` 的公开 GitHub Releases API（不带 token，附带 `Cache-Control: no-cache` 防缓存头与瞬时 5xx/网络重试；若触发 403/429 匿名限流，自动降级读取 `github.com/hhikr/ArkLores/releases/latest` 并校验 `.sha256`）。只接受非草稿、非预发布且 tag 为 `v主版本.次版本.修订号` 的 App Release，跳过 `gamedata-channel`；同时比较三段版本号与 build 号（优先读 `<!-- arklores-build: N -->`，回退正文 `build N`），无 build 标记的同版本重打包则按已安装记录的 `.sha256` 辅助识别。安装包与校验文件须分别命名为 `ArkLores-<版本>.apk` 和 `ArkLores-<版本>.apk.sha256`，与发布脚本一致。
 
 下载复用断点续传和 `BackgroundWork`，离开更新页后继续。文件放在应用缓存 `updates/`，SHA-256 不符就删除，不交给安装器。Android 通过 `arklores/app_update` MethodChannel 调用系统安装器；FileProvider 只共享该缓存目录的成品 APK。未允许“安装未知应用”时，页面说明原因并提供系统设置入口；允许后返回更新页继续安装。
 

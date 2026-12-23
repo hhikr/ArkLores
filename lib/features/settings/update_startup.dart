@@ -88,8 +88,8 @@ class _UpdateStartupState extends ConsumerState<UpdateStartup>
           .read(appUpdateProvider.notifier)
           .autoCheck(enabled: enabled);
       if (!mounted || release == null) return;
-      if (release.versionName == _askedAppVersion) return;
-      _askedAppVersion = release.versionName;
+      if (release.versionIdentity == _askedAppVersion) return;
+      _askedAppVersion = release.versionIdentity;
       await _enqueueDialog(() => _askAppUpdate(release));
     } catch (_) {
       // A startup check must not interrupt opening the app.
@@ -102,6 +102,11 @@ class _UpdateStartupState extends ConsumerState<UpdateStartup>
         context,
         (dialog) {
           final theme = ProviderScope.containerOf(dialog).read(themeProvider);
+          final currentVersion = ref.read(currentAppVersionProvider);
+          final versionLabel = release.build != null &&
+                  release.isSameVersion(currentVersion)
+              ? dialog.t.updateVersionBuild(release.versionName, release.build!)
+              : release.versionName;
           final excerpt = release.notesExcerpt();
           final size = release.apkSize > 0
               ? '${(release.apkSize / 1024 / 1024).toStringAsFixed(1)} MB'
@@ -109,7 +114,7 @@ class _UpdateStartupState extends ConsumerState<UpdateStartup>
           return AppDialog(
             key: const ValueKey('app-update-found'),
             title: dialog.t.updateFoundTitle,
-            message: dialog.t.updateFoundBody(release.versionName),
+            message: dialog.t.updateFoundBody(versionLabel),
             content: (size != null || excerpt.isNotEmpty)
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
