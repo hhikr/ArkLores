@@ -70,6 +70,76 @@ void main() {
     );
   });
 
+  test('parseReleaseBuild and isNewerThan handle same-version newer builds', () {
+    expect(parseReleaseBuild('正式版本（Android build 54）'), 54);
+    expect(
+      parseReleaseBuild('build 52\n<!-- arklores-build: 55 -->'),
+      55,
+    );
+    expect(parseReleaseBuild('No build number here'), isNull);
+
+    final rel55 = AppRelease.fromJson({
+      ...appReleaseJson('1.2.0'),
+      'body': '正式版本（Android build 55）\n<!-- arklores-build: 55 -->',
+    })!;
+    expect(rel55.build, 55);
+    expect(rel55.versionIdentity, '1.2.0+55');
+    expect(rel55.isNewerThan(currentVersion: '1.2.0', currentBuild: 54), isTrue);
+    expect(rel55.isNewerThan(currentVersion: '1.2.0', currentBuild: 55), isFalse);
+    expect(rel55.isNewerThan(currentVersion: '1.1.1', currentBuild: 99), isTrue);
+    expect(rel55.isNewerThan(currentVersion: '1.2.1', currentBuild: 1), isFalse);
+  });
+
+  test('retries transient 5xx and sends cache-busting headers', () async {
+    var attempts = 0;
+    final updater = AppUpdater(
+      checkRetryDelay: Duration.zero,
+      client: () => MockClient((request) async {
+        attempts++;
+        expect(request.headers['Cache-Control'], 'no-cache');
+        expect(request.headers.containsKey('authorization'), isFalse);
+        if (attempts == 1) return http.Response('server error', 502);
+        return http.Response(jsonEncode([appReleaseJson('1.2.0')]), 200);
+      }),
+    );
+    final latest = await updater.latest();
+    expect(latest?.versionName, '1.2.0');
+    expect(attempts, 2);
+  });
+
+  test('falls back to public web /releases/latest on API 403/429 rate limit',
+      () async {
+    final sha = 'a' * 64;
+    final updater = AppUpdater(
+      checkRetryDelay: Duration.zero,
+      client: () => MockClient((request) async {
+        if (request.url.host == 'api.github.com') {
+          return http.Response('rate limit', 403);
+        }
+        if (request.url.path.endsWith('/releases/latest')) {
+          const html = '''
+<html><head><link rel="canonical" href="https://github.com/hhikr/ArkLores/releases/tag/v1.2.0"></head>
+<body><div class="markdown-body"><p>正式版本（Android build 55），全新智能更新检测。</p><!-- arklores-build: 55 --></div></body></html>
+''';
+          return http.Response.bytes(utf8.encode(html), 200);
+        }
+        if (request.url.path.endsWith('/ArkLores-1.2.0.apk.sha256')) {
+          return http.Response('$sha  ArkLores-1.2.0.apk\n', 200);
+        }
+        return http.Response('unexpected', 404);
+      }),
+    );
+    final latest = await updater.latest();
+    expect(latest, isNotNull);
+    expect(latest!.tag, 'v1.2.0');
+    expect(latest.build, 55);
+    expect(latest.notes, '正式版本（Android build 55），全新智能更新检测。');
+    expect(
+      latest.apkUrl,
+      'https://github.com/hhikr/ArkLores/releases/download/v1.2.0/ArkLores-1.2.0.apk',
+    );
+  });
+
   test('public request sends no credentials and rejects unusable responses',
       () async {
     for (final response in [
@@ -78,6 +148,7 @@ void main() {
       http.Response('rate limit', 403),
     ]) {
       final updater = AppUpdater(
+        checkRetryDelay: Duration.zero,
         client: () => MockClient((request) async {
           expect(request.headers.containsKey('authorization'), isFalse);
           return response;

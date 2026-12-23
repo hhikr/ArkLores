@@ -118,6 +118,7 @@ class SettingsService {
   static const _keyWikiDarkMode = 'wiki_dark_mode';
   static const _keyAutoUpdateCheck = 'auto_update_check';
   static const _keyLastUpdateCheck = 'last_update_check';
+  static const _keyInstalledReleaseSha = 'installed_release_sha';
 
   // ── Appearance keys ──────────────────────────────────────
   static const _keyTheme = 'theme';
@@ -385,6 +386,23 @@ class SettingsService {
   Future<void> saveLastUpdateCheck(DateTime at) => _storage.write(
         key: _keyLastUpdateCheck,
         value: at.toUtc().toIso8601String(),
+      );
+
+  /// The SHA-256 of the last APK handed off by in-app update for [version].
+  Future<String?> loadInstalledReleaseSha(String version) async {
+    final raw = await _storage.read(key: _keyInstalledReleaseSha);
+    if (raw == null) return null;
+    final sep = raw.indexOf(':');
+    if (sep <= 0) return null;
+    if (raw.substring(0, sep) != version) return null;
+    final sha = raw.substring(sep + 1).trim().toLowerCase();
+    return sha.length == 64 ? sha : null;
+  }
+
+  Future<void> saveInstalledReleaseSha(String version, String sha) =>
+      _storage.write(
+        key: _keyInstalledReleaseSha,
+        value: '$version:${sha.toLowerCase()}',
       );
 
   Future<int> loadMainTabIndex() async {
