@@ -151,8 +151,12 @@ List<String> searchTerms(String query) => [
     }
     parts.add('NOT $_ownedByOperator');
   } else if (shelf != null) {
-    parts.add('e.collection_id IN (SELECT id FROM collections WHERE kind = ?)');
-    args.add(shelf);
+    final kinds = shelfKindsForQuery(shelf);
+    final marks = List.filled(kinds.length, '?').join(',');
+    parts.add(
+      'e.collection_id IN (SELECT id FROM collections WHERE kind IN ($marks))',
+    );
+    args.addAll(kinds);
   }
   if (type != null) {
     parts.add('e.type = ?');
@@ -170,7 +174,11 @@ List<String> searchTerms(String query) => [
   }
   final shelf = scope.shelf;
   if (isCodexShelf(shelf)) return null;
-  if (shelf != null) return (sql: 'c.kind = ?', args: [shelf]);
+  if (shelf != null) {
+    final kinds = shelfKindsForQuery(shelf);
+    final marks = List.filled(kinds.length, '?').join(',');
+    return (sql: 'c.kind IN ($marks)', args: kinds);
+  }
   return (sql: '1 = 1', args: const []);
 }
 

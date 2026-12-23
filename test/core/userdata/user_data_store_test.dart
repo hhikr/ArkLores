@@ -39,6 +39,7 @@ void main() {
         const LibraryRef.story('activities/act1/level_a01.txt'),
         const LibraryRef.record('rec_1'),
         LibraryRef.document('char_002', 'operator_profile_bundle'),
+        LibraryRef.document('timeline/event:1', 'entry/text'),
         const LibraryRef.user('u1'),
       ];
       for (final ref in refs) {
@@ -319,6 +320,157 @@ void main() {
     });
   });
 
+  group('bookmark ranges', () {
+    const ref = LibraryRef.story('a');
+    Future<BookmarkEntry> save(int start, int end, {Set<String>? folders}) =>
+        store.saveBookmark(
+          item: ref,
+          title: 'Story',
+          lineIndex: start,
+          endLineIndex: end,
+          speaker: 'speaker',
+          snippet: 'short',
+          quote: '${'x' * 200}\n100% complete',
+          beforeText: 'before',
+          afterText: 'after',
+          sourceKind: 'story',
+          collectionId: 'c',
+          collectionTitle: 'Chapter',
+          folderIds: folders,
+        );
+
+    test('v5 preserves single lines alongside nested and overlapping ranges',
+        () async {
+      final old = await databaseFactoryFfi.openDatabase(store.path);
+      for (final step in userDataMigrations.take(5)) {
+        await step(old);
+      }
+      await old.insert('bookmarks', {
+        'id': 'legacy',
+        'ref': ref.toString(),
+        'title': '旧',
+        'line_index': 3,
+        'snippet': '旧摘录',
+        'note': '批注',
+        'created_at': 200,
+        'updated_at': 300,
+      });
+      await old.setVersion(5);
+      await old.close();
+      final legacy = (await store.bookmarksFor(ref)).single;
+      expect(legacy.id, 'legacy');
+      expect(legacy.endLineIndex, 3);
+      expect(legacy.quote, '旧摘录');
+      expect(legacy.note, '批注');
+      expect(legacy.createdAt.millisecondsSinceEpoch, 200);
+      expect(legacy.updatedAt.millisecondsSinceEpoch, 300);
+      final outer = await save(3, 8);
+      await save(3, 6);
+      await save(5, 9);
+      expect((await save(3, 8)).id, outer.id);
+      expect(
+        (await store.bookmarksFor(ref)).map((b) => b.endLineIndex),
+        [3, 6, 8, 9],
+      );
+      await store.deleteBookmarkAt(ref, 3);
+      expect(await store.bookmarkCount(), 3);
+    });
+
+    test('replacement text at the same coordinates preserves old evidence',
+        () async {
+      final first = await save(3, 6);
+      await store.updateBookmarkNote(first.id, 'original');
+      final next = await store.saveBookmark(
+        item: ref,
+        title: 'Story',
+        lineIndex: 3,
+        endLineIndex: 6,
+        speaker: '',
+        quote: 'new text',
+        snippet: 'new text',
+      );
+      expect(next.id, isNot(first.id));
+      expect((await store.bookmarksFor(ref)).singleWhere(
+        (e) => e.id == first.id,
+      ).note, 'original',);
+      await store.deleteBookmark(first.id);
+      await store.restoreBookmark(first);
+      expect(await store.bookmarkCount(), 2);
+    });
+
+    test('folder filters, snapshot search and paging use creation order',
+        () async {
+      final a = await store.createBookmarkFolder('A');
+      final b = await store.createBookmarkFolder('B');
+      final first = await save(0, 2, folders: {a.id, b.id});
+      now = now.add(const Duration(seconds: 1));
+      final second = await save(1, 2, folders: {a.id});
+      await save(2, 2, folders: {b.id});
+      now = now.add(const Duration(seconds: 1));
+      await store.updateBookmarkNote(first.id, 'edited');
+      expect((await save(0, 2)).folderIds, {a.id, b.id});
+      expect(await store.bookmarkCount(query: 'complete', folderId: a.id), 2);
+      expect(await store.bookmarkCount(query: 'Chapter'), 3);
+      expect(await store.bookmarkCount(query: '_'), 0);
+      expect(
+        (await store.allBookmarks(folderId: a.id, limit: 1)).single.id,
+        second.id,
+      );
+      expect(
+        (await store.allBookmarks(folderId: a.id, offset: 1)).single.note,
+        'edited',
+      );
+      await store.setBookmarkFolders(first.id, {b.id});
+      expect(await store.bookmarkCount(folderId: a.id), 1);
+      await store.deleteBookmarkFolder(b.id);
+      expect(await store.bookmarkCount(), 3);
+      expect((await store.allBookmarks()).last.folderIds, isEmpty);
+    });
+
+    test('undo keeps a replacement and its newly edited folders', () async {
+      final old = await save(4, 5);
+      await store.deleteBookmark(old.id);
+      final replacement = await save(4, 5);
+      final folder = await store.createBookmarkFolder('New');
+      await store.updateBookmarkNote(
+        replacement.id,
+        ' new note ',
+        folderIds: {folder.id},
+      );
+      await store.restoreBookmark(old);
+      final result = (await store.allBookmarks()).single;
+      expect(result.id, replacement.id);
+      expect(result.note, 'new note');
+      expect(result.folderIds, {folder.id});
+      expect(result.quote, old.quote);
+    });
+
+    test('undo across folder changes keeps surviving memberships and text',
+        () async {
+      final a = await store.createBookmarkFolder('A');
+      final b = await store.createBookmarkFolder('B');
+      final entry = await save(3, 4, folders: {a.id, b.id});
+      await store.deleteBookmark(entry.id);
+      await store.deleteBookmarkFolder(b.id);
+      await store.renameBookmarkFolder(a.id, ' C ');
+      await store.restoreBookmark(entry);
+      await store.close();
+      store = open();
+      expect((await store.bookmarkFolders()).single.name, 'C');
+      final restored = (await store.allBookmarks()).single;
+      expect(restored.folderIds, {a.id});
+      expect(restored.quote, '${'x' * 200}\n100% complete');
+      expect(restored.beforeText, 'before');
+      expect(restored.afterText, 'after');
+      expect(restored.collectionId, 'c');
+      expect(restored.collectionTitle, 'Chapter');
+      expect(restored.sourceKind, 'story');
+      expect(restored.endLineIndex, 4);
+      await store.clearBookmarks();
+      expect(await store.bookmarkFolders(), hasLength(1));
+    });
+  });
+
   group('migrations', () {
     test('a new file gets the current version', () async {
       await store.recent();
@@ -417,7 +569,7 @@ void main() {
       await store.close();
       final db = await databaseFactoryFfi.openDatabase(path);
       expect(await db.getVersion(), userDataSchemaVersion);
-      expect(userDataSchemaVersion, 4);
+      expect(userDataSchemaVersion, 6);
       await db.close();
     });
 

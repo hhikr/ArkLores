@@ -14,6 +14,8 @@ import '../../shared/widgets/search_marks.dart';
 import 'library_pages.dart';
 import 'library_widgets.dart';
 
+enum _ShelfSort { time, words }
+
 /// The collections of one shelf; the codex shelf lists its entry types.
 class ShelfPage extends ConsumerStatefulWidget {
   const ShelfPage({super.key, required this.kind});
@@ -26,7 +28,7 @@ class ShelfPage extends ConsumerStatefulWidget {
 
 class _ShelfPageState extends ConsumerState<ShelfPage> {
   String _filter = '';
-  bool _byWords = false;
+  _ShelfSort _sort = _ShelfSort.time;
 
   @override
   Widget build(BuildContext context) {
@@ -102,71 +104,22 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
         title: context.t.libraryEmpty,
       ),
       data: (list) {
+        final canSort = list.where((c) => c.stories > 0).length > 1;
         final q = _filter.trim().toLowerCase();
-        final shown = q.isEmpty
-            ? list
-            : [
-                for (final c in list)
-                  if (c.name.toLowerCase().contains(q)) c,
-              ];
-        // Release-ordered shelves get a year heading. Collections that say
-        // where they are (an Endfield mission's region) are listed by that
-        // place, the places in the order they first come up; the others are
-        // in game order and need no heading.
-        // Sorted by length, it is one list: no heading says anything then.
-        final byYear = !_byWords && list.any((c) => c.startTime != null);
-        final byGroup = !_byWords && !byYear && list.any((c) => c.group != null);
-        final ordered = _byWords
-            ? (shown.toList()
-              ..sort(
-                (a, b) => (words[b.id] ?? 0).compareTo(words[a.id] ?? 0),
-              ))
-            : byGroup
-                ? _byGroup(shown)
-                : shown;
-        String? headingOf(LibraryCollection c) => byYear
-            ? releaseMonthOf(c.startTime)?.substring(0, 4) ?? '—'
-            : byGroup
-                ? c.group ?? context.t.shelfOther
-                : null;
-        final counts = <String, int>{};
-        for (final c in ordered) {
-          final h = headingOf(c);
-          if (h != null) counts[h] = (counts[h] ?? 0) + 1;
-        }
-        final rows = <Widget>[];
-        String? heading;
-        for (final (i, c) in ordered.indexed) {
-          final h = headingOf(c);
-          if (h != null && (i == 0 || h != heading)) {
-            heading = h;
-            rows.add(
-              GroupHeading(
-                title: h,
-                key: ValueKey('shelf-heading-$h'),
-                count: counts[h],
-              ),
-            );
-          }
-          rows
-            ..add(rowDivider(theme))
-            ..add(_collectionRow(theme, c, words[c.id]));
-        }
-        if (rows.isNotEmpty) rows.add(rowDivider(theme));
-        // The shelf's collections: as they came out, or longest first.
-        final sort = SizedBox(
+
+        final sortWidget = SizedBox(
           width: 128,
-          child: SegmentedChoice<bool>(
+          child: SegmentedChoice<_ShelfSort>(
             key: const ValueKey('shelf-sort'),
             options: [
-              (false, context.t.librarySortTime),
-              (true, context.t.librarySortWords),
+              (_ShelfSort.time, context.t.librarySortTime),
+              (_ShelfSort.words, context.t.librarySortWords),
             ],
-            value: _byWords,
-            onChanged: (v) => setState(() => _byWords = v),
+            value: _sort,
+            onChanged: (v) => setState(() => _sort = v),
           ),
         );
-        final canSort = list.where((c) => c.stories > 0).length > 1;
+
         return Column(
           children: [
             if (list.length > 12)
@@ -181,45 +134,112 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
                   if (canSort)
                     Padding(
                       padding: const EdgeInsets.only(right: 16, top: 4),
-                      child: sort,
+                      child: sortWidget,
                     ),
                 ],
               )
             else if (canSort)
-              Align(
-                alignment: Alignment.centerRight,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                  child: sort,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: sortWidget,
                 ),
               ),
             Expanded(
-              child: shown.isEmpty
-                  ? LibraryMessage(
-                      icon: Icons.search_off_sharp,
-                      title: context.t.libraryNoResults,
-                      action: SearchFurtherButton(
-                        query: _filter,
-                        scope: shelfScope(widget.kind),
-                        label: shelfLabel(context, widget.kind),
-                      ),
-                    )
-                  : SearchMarks(
-                      words: searchWords(_filter),
-                      child: ListView(
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          4,
-                          16,
-                          24 + MediaQuery.paddingOf(context).bottom,
-                        ),
-                        children: rows,
-                      ),
-                    ),
+              child: _flatCollectionList(
+                theme,
+                list,
+                words,
+                q,
+                byWords: _sort == _ShelfSort.words,
+              ),
             ),
           ],
         );
       },
+    );
+  }
+
+  Widget _flatCollectionList(
+    AppThemeTokens theme,
+    List<LibraryCollection> list,
+    Map<String, int> words,
+    String q, {
+    required bool byWords,
+  }) {
+    final shown = q.isEmpty
+        ? list
+        : [
+            for (final c in list)
+              if (c.name.toLowerCase().contains(q)) c,
+          ];
+    if (shown.isEmpty) {
+      return LibraryMessage(
+        icon: Icons.search_off_sharp,
+        title: context.t.libraryNoResults,
+        action: SearchFurtherButton(
+          query: _filter,
+          scope: shelfScope(widget.kind),
+          label: shelfLabel(context, widget.kind),
+        ),
+      );
+    }
+    // Release-ordered shelves get a year heading. Collections that say
+    // where they are (an Endfield mission's region) are listed by that
+    // place, the places in the order they first come up; the others are
+    // in game order and need no heading.
+    // Sorted by length, it is one list: no heading says anything then.
+    final byYear = !byWords && list.any((c) => c.startTime != null);
+    final byGroup = !byWords && !byYear && list.any((c) => c.group != null);
+    final ordered = byWords
+        ? (shown.toList()
+          ..sort(
+            (a, b) => (words[b.id] ?? 0).compareTo(words[a.id] ?? 0),
+          ))
+        : byGroup
+            ? _byGroup(shown)
+            : shown;
+    String? headingOf(LibraryCollection c) => byYear
+        ? releaseMonthOf(c.startTime)?.substring(0, 4) ?? '—'
+        : byGroup
+            ? c.group ?? context.t.shelfOther
+            : null;
+    final counts = <String, int>{};
+    for (final c in ordered) {
+      final h = headingOf(c);
+      if (h != null) counts[h] = (counts[h] ?? 0) + 1;
+    }
+    final rows = <Widget>[];
+    String? heading;
+    for (final (i, c) in ordered.indexed) {
+      final h = headingOf(c);
+      if (h != null && (i == 0 || h != heading)) {
+        heading = h;
+        rows.add(
+          GroupHeading(
+            title: h,
+            key: ValueKey('shelf-heading-$h'),
+            count: counts[h],
+          ),
+        );
+      }
+      rows
+        ..add(rowDivider(theme))
+        ..add(_collectionRow(theme, c, words[c.id]));
+    }
+    if (rows.isNotEmpty) rows.add(rowDivider(theme));
+    return SearchMarks(
+      words: searchWords(_filter),
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          4,
+          16,
+          24 + MediaQuery.paddingOf(context).bottom,
+        ),
+        children: rows,
+      ),
     );
   }
 

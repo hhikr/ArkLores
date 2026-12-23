@@ -324,5 +324,129 @@ class TimelineTest(unittest.TestCase):
         self.assertEqual(out['arknights']['timeline_revision'], '501')
 
 
+class PackRetryTest(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.TemporaryDirectory()
+        self.addCleanup(self.root.cleanup)
+        (Path(self.root.name) / 'status').mkdir()
+        self.bot = kb_bot.Bot(self.root.name)
+        self.real_url_etag = kb_bot.url_etag
+        self.addCleanup(setattr, kb_bot, 'url_etag', self.real_url_etag)
+
+    def test_retry_pack_skips_when_etag_unchanged(self):
+        self.bot.state['pack_pending'] = {'etag': 'etag-1', 'missing': 2}
+        kb_bot.url_etag = lambda url: 'etag-1'
+        self.assertFalse(self.bot.retry_pack({'arknights': {'commit': 'c1'}}))
+
+    def test_retry_pack_triggers_when_etag_changes(self):
+        self.bot.state['pack_pending'] = {'etag': 'old-etag', 'missing': 2}
+        kb_bot.url_etag = lambda url: 'new-etag'
+        called = []
+        self.bot.fresh_work = lambda: called.append(True) or (_ for _ in ()).throw(RuntimeError('stop'))
+        with self.assertRaises(RuntimeError):
+            self.bot.retry_pack({'arknights': {'commit': 'c1'}})
+        self.assertEqual(called, [True])
+
+
+class DownloadTest(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.TemporaryDirectory()
+        self.addCleanup(self.root.cleanup)
+        self.real_urlopen = kb_bot.urllib.request.urlopen
+        self.real_sleep = kb_bot.time.sleep
+        self.addCleanup(setattr, kb_bot.urllib.request, 'urlopen', self.real_urlopen)
+        self.addCleanup(setattr, kb_bot.time, 'sleep', self.real_sleep)
+        self.sleeps = []
+        kb_bot.time.sleep = lambda s: self.sleeps.append(s)
+
+    def _response(self, chunks, status=200, content_length=None, fail_after=None):
+        class FakeResponse:
+            def __init__(self):
+                self.status = status
+                total = sum(len(c) for c in chunks) if content_length is None else content_length
+                self.headers = {'Content-Length': str(total)} if total is not None else {}
+                self._it = iter(chunks)
+                self._count = 0
+
+            def read(self, _n=-1):
+                if fail_after is not None and self._count >= fail_after:
+                    raise ConnectionResetError(104, 'Connection reset by peer')
+                self._count += 1
+                return next(self._it, b'')
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        return FakeResponse()
+
+    def test_resumes_after_connection_reset_with_range_header(self):
+        requests = []
+        responses = [
+            self._response([b'hello '], status=200, content_length=11, fail_after=1),
+            self._response([b'world'], status=206, content_length=5),
+        ]
+
+        def fake_open(req, timeout=300):
+            requests.append(req)
+            return responses.pop(0)
+
+        kb_bot.urllib.request.urlopen = fake_open
+        dest = Path(self.root.name) / 'pack.db'
+        expected_sha = kb_bot.hashlib.sha256(b'hello world').hexdigest()
+        kb_bot.download('https://example.invalid/pack.db', dest, sha=expected_sha)
+        self.assertEqual(dest.read_bytes(), b'hello world')
+        self.assertFalse(dest.with_name('pack.db.part').exists())
+        self.assertEqual(len(requests), 2)
+        self.assertIsNone(requests[0].get_header('Range'))
+        self.assertEqual(requests[1].get_header('Range'), 'bytes=6-')
+        self.assertEqual(self.sleeps, [5])
+
+    def test_restarts_cleanly_when_server_ignores_range(self):
+        responses = [
+            self._response([b'abc'], status=200, content_length=6, fail_after=1),
+            self._response([b'abcdef'], status=200, content_length=6),
+        ]
+        kb_bot.urllib.request.urlopen = lambda req, timeout=300: responses.pop(0)
+        dest = Path(self.root.name) / 'file.bin'
+        kb_bot.download('https://example.invalid/file.bin', dest)
+        self.assertEqual(dest.read_bytes(), b'abcdef')
+        self.assertEqual(self.sleeps, [5])
+
+    def test_permanent_404_does_not_retry(self):
+        calls = []
+
+        def fake_open(req, timeout=300):
+            calls.append(req)
+            raise kb_bot.urllib.error.HTTPError(req.full_url, 404, 'Not Found', {}, None)
+
+        kb_bot.urllib.request.urlopen = fake_open
+        dest = Path(self.root.name) / 'missing.bin'
+        with self.assertRaises(kb_bot.urllib.error.HTTPError):
+            kb_bot.download('https://example.invalid/missing.bin', dest)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.sleeps, [])
+
+    def test_sha_mismatch_deletes_corrupt_file(self):
+        kb_bot.urllib.request.urlopen = lambda req, timeout=300: self._response([b'bad'])
+        dest = Path(self.root.name) / 'bad.bin'
+        with self.assertRaises(RuntimeError):
+            kb_bot.download('https://example.invalid/bad.bin', dest, sha='0' * 64)
+        self.assertFalse(dest.exists())
+
+    def test_parse_tool_progress(self):
+        self.assertEqual(
+            kb_bot.Bot._parse_tool_progress('groups=250/1655'),
+            {'done': 250, 'total': 1655, 'unit': 'count', 'label': '立绘组'},
+        )
+        self.assertEqual(
+            kb_bot.Bot._parse_tool_progress('art=120/2750'),
+            {'done': 120, 'total': 2750, 'unit': 'count', 'label': '剧情图'},
+        )
+        self.assertIsNone(kb_bot.Bot._parse_tool_progress('Building database...'))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -176,7 +176,6 @@
   "shelfActivity": "其他活动",
   "shelfSideStory": "SideStory",
   "shelfMiniStory": "故事集",
-  "shelfBranchline": "插曲",
   "shelfMemory": "干员",
   "shelfRoguelike": "集成战略",
   "shelfSandbox": "生息演算",
@@ -532,9 +531,28 @@
   "@libraryWordCount": {"placeholders": {"n": {"type": "String"}}},
   "librarySortTime": "时间",
   "librarySortWords": "字数",
+  "librarySortStoryline": "故事线",
+  "storylineOther": "其他故事",
+  "storylinePrequel": "前置",
+  "storylineSequel": "后续",
+  "storylineContinuousHint": "按时间先后串联阅读",
+  "storylineDiscreteHint": "相对独立的主题故事",
+  "storyArchivesTitle": "故事档案",
+  "storyArchivesMovement": "曲谱",
+  "storyArchivesMovementDesc": "{n} 条故事线 · 串联主线、SideStory 与故事集",
+  "@storyArchivesMovementDesc": {"placeholders": {"n": {"type": "int"}}},
+  "storyArchivesCategories": "分类",
+  "storyArchivesCategoriesDesc": "主题曲 · SideStory · 故事集",
+  "storyArchivesAllTitle": "全部故事",
   "collectionArtSpoilerTitle": "可能有剧透",
   "collectionArtSpoilerBody": "这里的图片来自剧情，可能提前透露还没读到的内容。",
   "collectionArtSpoilerGo": "继续查看",
+  "portraitSet": "立绘组 {n}",
+  "@portraitSet": {"placeholders": {"n": {"type": "int"}}},
+  "portraitTotalLines": "共 {n} 句",
+  "@portraitTotalLines": {"placeholders": {"n": {"type": "int"}}},
+  "portraitUsage": "{stories} 篇剧情 · {lines} 句台词",
+  "@portraitUsage": {"placeholders": {"stories": {"type": "int"}, "lines": {"type": "int"}}},
   "portraitOutfit": "服装 {n}",
   "@portraitOutfit": {"placeholders": {"n": {"type": "int"}}},
   "portraitThumbsExpand": "展开全部缩略图",
@@ -574,6 +592,9 @@
   "commonUndo": "撤销",
   "bookmarksDelete": "移除",
   "bookmarksOtherSite": "已删除的站点",
+  "graphDefaultMode": "图谱默认显示方式",
+  "graphLandscape": "横屏图谱",
+  "graphPortrait": "竖屏列表",
   "settingsAppearance": "外观",
   "settingsThemeSystemShort": "跟随系统",
   "settingsThemeSystem": "随手机的深浅模式切换",
@@ -698,6 +719,14 @@
   },
   "storyArtPackUpdateAvailable": "有新的剧情美术包（{size}）。",
   "@storyArtPackUpdateAvailable": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "storyArtPackIncrementalUpdate": "有新的剧情美术包（增量更新 {size}）。",
+  "@storyArtPackIncrementalUpdate": {
     "placeholders": {
       "size": {
         "type": "String"
@@ -885,6 +914,66 @@
       "cgs": {
         "type": "int"
       }
+    }
+  },
+  "appBackAgainToExit": "再按一次退出 ArkLores",
+  "portraitScopeStory": "本篇立绘",
+  "portraitScopeCollection": "本故事集立绘",
+  "portraitScopeCount": "本故事集 {count} 套",
+  "@portraitScopeCount": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "bookmarksTitle": "书签",
+  "bookmarkAuthor": "{name} 批注",
+  "@bookmarkAuthor": {"placeholders":{"name":{"type":"String"}}},
+  "excerptEmpty": "长按正文即可添加书签",
+  "bookmarksStoryEmpty": "本篇还没有书签。长按任意一行台词即可添加。",
+  "bookmarksInStory": "本篇书签",
+  "bookmarksInStoryCount": "本篇书签（{count}）",
+  "@bookmarksInStoryCount": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "bookmarkAdd": "添加书签",
+  "bookmarkRemove": "移除书签",
+  "bookmarkAdded": "已添加书签",
+  "bookmarkRemoved": "已移除书签",
+  "bookmarkUndo": "撤销",
+  "bookmarkAddNote": "写批注",
+  "bookmarkEditNote": "编辑批注",
+  "bookmarkNoteHint": "记下想法或考据线索（可留空）",
+  "bookmarkNoteSaved": "批注已保存",
+  "bookmarkCopyLine": "复制此行",
+  "bookmarkCopied": "已复制",
+  "bookmarkFolders": "收藏夹",
+  "bookmarkNewFolder": "新建收藏夹",
+  "bookmarkFolderName": "收藏夹名称",
+  "bookmarkRenameFolder": "重命名收藏夹",
+  "bookmarkNoFolderNeeded": "不选收藏夹也会保存在「全部」",
+  "bookmarkSourceChanged": "原文已变动，以下为保存时的摘录",
+  "bookmarkDeleteFolder": "删除收藏夹",
+  "bookmarkDeleteFolderConfirm": "删除此收藏夹？其中的书签仍会保留。",
+  "bookmarkVoices": "语音",
+  "bookmarkOtherStories": "其他故事",
+  "bookmarkOther": "其他资料",
+  "bookmarkLoadMore": "加载更多",
+  "bookmarkSearchHint": "搜索书签内容、批注或篇名",
+  "bookmarkClearAll": "清空",
+  "bookmarkClearConfirm": "清空全部 {count} 条书签？",
+  "@bookmarkClearConfirm": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "bookmarkExportMaterial": "转存为我的资料",
+  "bookmarkExported": "已保存到我的资料",
+  "bookmarkCount": "{count} 条书签",
+  "@bookmarkCount": {
+    "placeholders": {
+      "count": {"type": "int"}
     }
   }
 }

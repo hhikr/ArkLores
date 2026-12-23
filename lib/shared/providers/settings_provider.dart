@@ -6,6 +6,13 @@ import '../../core/llm/llm_client.dart';
 import '../../core/llm/token_prices.dart';
 import '../../features/settings/settings_service.dart';
 
+export '../../features/settings/settings_service.dart' show GraphPage;
+
+final initialGraphModesProvider = Provider<Map<GraphPage, bool>>((ref) => const {});
+final graphLandscapeProvider = StateProvider.family<bool, GraphPage>(
+  (ref, page) => ref.watch(initialGraphModesProvider)[page] ?? true,
+);
+
 /// Provider for the [SettingsService] singleton.
 final settingsServiceProvider = Provider<SettingsService>((ref) {
   return SettingsService();

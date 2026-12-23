@@ -14,6 +14,7 @@ import '../../shared/providers/theme_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/theme/motion.dart';
 import '../../shared/widgets/ef_widgets.dart';
+import 'evidence_source.dart';
 
 /// The style of long text: the reading font chosen in Settings (思源黑体
 /// by default), a generous line height.
@@ -151,15 +152,20 @@ class ReadingParagraphView extends StatelessWidget {
 }
 
 /// [text] as paragraphs ([readingParagraphs]), selectable as one text.
+String paragraphQuote(ReadingParagraph p) =>
+    [if (p.label != null) '【${p.label}】', p.text].join();
+
 class ReadingText extends ConsumerWidget {
   const ReadingText(
     this.text, {
     super.key,
+    this.source,
     this.fields = false,
     this.size = 16,
   });
 
   final String text;
+  final EvidenceSource? source;
   final bool fields;
   final double size;
 
@@ -168,15 +174,15 @@ class ReadingText extends ConsumerWidget {
     final theme = ref.watch(themeProvider);
     final clean =
         cleanRichText(withPlaceholders(text, ref.watch(nicknameProvider)));
-    return SelectionArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final p in readingParagraphs(clean, fields: fields))
-            ReadingParagraphView(p, theme: theme, size: size),
-        ],
-      ),
-    );
+    final rows = readingParagraphs(clean, fields: fields);
+    final body =
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final (i, p) in rows.indexed)
+        EvidenceRow(
+            index: i, child: ReadingParagraphView(p, theme: theme, size: size),),
+    ],);
+    return source?.wrap(rows.map(paragraphQuote).toList(), body) ??
+        SelectionArea(child: body);
   }
 }
 
@@ -349,6 +355,9 @@ class _FoldSectionState extends ConsumerState<FoldSection> {
   }
 }
 
+String profileSectionName(String? title, int occurrence) =>
+    '${title ?? ''}${occurrence == 0 ? '' : ' (${occurrence + 1})'}';
+
 /// The parts of a profile document (`## ` headings): (heading or null,
 /// body), in order.
 List<({String? title, String body})> profileSections(String text) {
@@ -421,13 +430,23 @@ class ProfileText extends ConsumerWidget {
 /// a part draw its panel between them. Put it in a [CustomScrollView] (in a
 /// [SelectionArea] for the text to be selectable).
 class ProfileSliver extends ConsumerStatefulWidget {
-  const ProfileSliver(this.text, {super.key, this.padding = EdgeInsets.zero});
+  const ProfileSliver(
+    this.text, {
+    super.key,
+    this.padding = EdgeInsets.zero,
+    this.source,
+    this.focusSection,
+  });
 
   /// The document, cleaned ([cleanRichText], placeholders filled).
   final String text;
 
   /// Room left and right of the rows.
   final EdgeInsets padding;
+
+  /// Optional section heading to auto-expand and scroll into view once.
+  final EvidenceSource? source;
+  final String? focusSection;
 
   @override
   ConsumerState<ProfileSliver> createState() => _ProfileSliverState();
@@ -445,6 +464,43 @@ class _ProfileSliverState extends ConsumerState<ProfileSliver> {
   /// The parts whose state is not the setting's (tapped).
   final Set<int> _toggled = {};
   late List<_ProfilePart> _parts = _parse(widget.text);
+  final GlobalKey _focusKey = GlobalKey();
+
+  int? _focusedIndex() {
+    final target = widget.focusSection?.trim();
+    if (target == null || target.isEmpty) return null;
+    for (var i = 0; i < _parts.length; i++) {
+      final t = _parts[i].title?.trim();
+      if (t == null || t.isEmpty) continue;
+      if (t == target || t.contains(target) || target.contains(t)) return i;
+    }
+    return null;
+  }
+
+  EvidenceSource? _sectionSource(int i, _ProfilePart p) {
+    final occurrence =
+        _parts.take(i).where((part) => part.title == p.title).length;
+    return widget.source?.part(
+        profileSectionName(p.title, occurrence),
+        sourceKind: p.voices.isEmpty ? null : 'voice',);
+  }
+
+  bool _isOpen(int i, bool openByDefault, int? focused) {
+    final baseOpen = focused == i ? true : openByDefault;
+    return baseOpen != _toggled.contains(i);
+  }
+
+  void _scheduleFocusScroll() {
+    if(_focusedIndex()!=null){
+      revealEvidenceRow(_focusKey,()=>mounted?context:null);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleFocusScroll();
+  }
 
   static List<_ProfilePart> _parse(String text) => [
         for (final s in profileSections(text))
@@ -465,6 +521,11 @@ class _ProfileSliverState extends ConsumerState<ProfileSliver> {
     if (old.text != widget.text) {
       _parts = _parse(widget.text);
       _toggled.clear();
+      _scheduleFocusScroll();
+    } else if (old.focusSection != widget.focusSection) {
+      final focused = _focusedIndex();
+      if (focused != null) _toggled.remove(focused);
+      _scheduleFocusScroll();
     }
   }
 
@@ -472,46 +533,55 @@ class _ProfileSliverState extends ConsumerState<ProfileSliver> {
   Widget build(BuildContext context) {
     final theme = ref.watch(themeProvider);
     final openByDefault = ref.watch(profileSectionsOpenProvider);
-    // The rows in order: (part, row in the part or -1 for the head).
-    final rows = <(int, int)>[];
+    final target = EvidenceTarget.of(context)?.ref;
+    final focused = target == null
+        ? _focusedIndex()
+        : _parts.indexed
+            .where((e) => _sectionSource(e.$1, e.$2)?.item.toString() == target)
+            .firstOrNull
+            ?.$1;
+    final slivers = <Widget>[];
     for (final (i, p) in _parts.indexed) {
-      final open = p.title == null || openByDefault != _toggled.contains(i);
-      if (p.title != null) rows.add((i, -1));
-      if (open) {
-        final n = p.voices.isNotEmpty ? p.voices.length : p.paragraphs.length;
-        for (var r = 0; r < n; r++) {
-          rows.add((i, r));
-        }
+      final open = p.title == null || _isOpen(i, openByDefault, focused);
+      final texts = [
+        for (final v in p.voices) '${v.title}（${v.line}）',
+        for (final para in p.paragraphs) paragraphQuote(para),
+      ];
+      if (p.title != null) {
+        slivers.add(SliverToBoxAdapter(
+            child: _row(
+                theme, openByDefault, focused, i, -1, !open || texts.isEmpty,),),);
       }
+      if (!open || texts.isEmpty) continue;
+      final rows = SliverList.builder(
+        itemCount: texts.length,
+        addAutomaticKeepAlives: false,
+        itemBuilder: (_, r) => EvidenceRow(
+            key: focused == i && r == 0 ? _focusKey : null,
+            index: r,
+            child: _row(
+                theme, openByDefault, focused, i, r, r == texts.length - 1,),),
+      );
+      slivers.add(_sectionSource(i, p)
+              ?.wrap(texts, rows, single: p.voices.isNotEmpty) ??
+          rows,);
     }
     return SliverPadding(
-      padding: widget.padding,
-      sliver: SliverList(
-        delegate: SliverChildBuilderDelegate(
-          (context, k) {
-            final (i, r) = rows[k];
-            final last = k == rows.length - 1 || rows[k + 1].$1 != i;
-            return _row(theme, openByDefault, i, r, last);
-          },
-          childCount: rows.length,
-          // Each row is a paragraph: cheap to rebuild, nothing to keep.
-          addAutomaticKeepAlives: false,
-        ),
-      ),
-    );
+        padding: widget.padding, sliver: SliverMainAxisGroup(slivers: slivers),);
   }
 
   /// Row [r] of part [i] (-1: its head); [last] closes the part's panel.
   Widget _row(
     AppThemeTokens theme,
     bool openByDefault,
+    int? focused,
     int i,
     int r,
     bool last,
   ) {
     final p = _parts[i];
     final first = i == 0 && r <= 0;
-    final open = openByDefault != _toggled.contains(i);
+    final open = _isOpen(i, openByDefault, focused);
     if (p.title == null) {
       final para = p.paragraphs[r];
       return ReadingParagraphView(para, theme: theme);
@@ -540,6 +610,9 @@ class _ProfileSliverState extends ConsumerState<ProfileSliver> {
       );
     }
     return Padding(
+      key: r < 0 && focused == i && p.voices.isEmpty && p.paragraphs.isEmpty
+          ? _focusKey
+          : null,
       padding: EdgeInsets.only(top: r < 0 && !first ? 10 : 0),
       child: DecoratedBox(
         decoration: BoxDecoration(

@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:sqflite_common/sqlite_api.dart';
+import 'package:uuid/uuid.dart';
 
 import '../story_catalog.dart' show storyCatalogTable;
 import '../terra_timeline.dart';
+import '../terra_timeline_source_resolver.dart';
 
 /// Reads PRTS Wiki's "泰拉年表" from its wikitext and writes it into a
 /// knowledge base (`terra_timeline.dart`).
@@ -237,7 +239,11 @@ List<ParsedTimelineSource> _parseSources(String raw) {
         );
       }
     } else {
-      final first = links.isEmpty ? null : links.first.group(1)!.trim();
+      String? first = links.isEmpty ? null : links.first.group(1)!.trim();
+      if (first == null) {
+        final ext = RegExp(r'\[(https?://\S+)\s+([^\]]+)\]').firstMatch(line);
+        if (ext != null) first = ext.group(1)!.trim();
+      }
       final label = _cleanInline(line);
       if (label.isNotEmpty) sources.add(ParsedTimelineSource(label, first));
     }
@@ -337,8 +343,7 @@ class StoryLinkIndex {
   }
 }
 
-/// `timeline/<hash>` for each event, from its text; equal texts get `-2`,
-/// `-3` … in page order.
+/// Legacy, deterministic bootstrap for a database with no previous timeline.
 List<String> timelineEventIds(List<ParsedTimelineEvent> events) {
   final seen = <String, int>{};
   return [
@@ -353,6 +358,113 @@ List<String> timelineEventIds(List<ParsedTimelineEvent> events) {
         return '$terraTimelineRecordPrefix$hash${n == 1 ? '' : '-$n'}';
       }(),
   ];
+}
+
+/// Reconcile before replacing the tables. Never infer identity from row order
+/// or a shared chapter alone. New IDs cannot reclaim a retired content hash.
+List<String> reconcileTimelineIds(
+  List<TimelineEvent> old,
+  List<ParsedTimelineEvent> fresh,
+) {
+  String sources(Iterable<String> refs) => jsonEncode(refs.toList()..sort());
+  final before = [
+    for (final e in old)
+      (
+        e.era,
+        e.parallel,
+        e.period,
+        e.heading,
+        e.timeLabel,
+        sources(e.sources.map((s) => s.target ?? s.label))
+      ),
+  ];
+  final after = [
+    for (final e in fresh)
+      (
+        e.era,
+        e.parallel,
+        e.period,
+        e.heading,
+        e.timeLabel,
+        sources(e.sources.map((s) => s.target ?? s.label))
+      ),
+  ];
+  final ids = List<String?>.filled(fresh.length, null);
+  final used = <int>{};
+  void bind(int i, int j) {
+    ids[j] = old[i].id;
+    used.add(i);
+  }
+
+  Map<Object, List<int>> groups(int count, Object Function(int) key) {
+    final result = <Object, List<int>>{};
+    for (var i = 0; i < count; i++) {
+      (result[key(i)] ??= []).add(i);
+    }
+    return result;
+  }
+
+  // Identical descriptions may have distinct dates or source links.
+  final prior = groups(old.length, (i) => (before[i], old[i].content));
+  final current = groups(fresh.length, (i) => (after[i], fresh[i].content));
+  for (final entry in current.entries) {
+    final matches = prior[entry.key];
+    if (matches == null || matches.length != entry.value.length) continue;
+    for (final (n, i) in matches.indexed) {
+      bind(i, entry.value[n]);
+    }
+  }
+
+  // Preserve unique unchanged descriptions across date/source corrections.
+  final texts =
+      groups(old.length, (i) => (old[i].era, old[i].parallel, old[i].content));
+  final updates = groups(
+      fresh.length, (j) => (fresh[j].era, fresh[j].parallel, fresh[j].content),);
+  for (final entry in updates.entries) {
+    final matches = texts[entry.key];
+    if (matches?.length == 1 && entry.value.length == 1) {
+      final j = entry.value.single;
+      if (ids[j] == null) bind(matches!.single, j);
+    }
+  }
+
+  // Only accept a typo if both sides have exactly one possible counterpart.
+  final candidates = <int, List<int>>{};
+  final counts = <int, int>{};
+  final contexts = groups(old.length, (i) => before[i]);
+  for (final (j, e) in fresh.indexed) {
+    if (ids[j] != null) continue;
+    for (final i in contexts[after[j]] ?? const <int>[]) {
+      if (used.contains(i) || !_singleEdit(old[i].content, e.content)) continue;
+      (candidates[j] ??= []).add(i);
+      counts[i] = (counts[i] ?? 0) + 1;
+    }
+  }
+  for (final entry in candidates.entries) {
+    if (entry.value.length == 1 && counts[entry.value.single] == 1) {
+      bind(entry.value.single, entry.key);
+    }
+  }
+  return [
+    for (final id in ids)
+      id ?? '$terraTimelineRecordPrefix${const Uuid().v4().replaceAll('-', '')}',
+  ];
+}
+
+bool _singleEdit(String left, String right) {
+  var a = left.runes.toList();
+  var b = right.runes.toList();
+  if (a.length > b.length) (a, b) = (b, a);
+  if (a.length < 3 || b.length - a.length > 1 || left == right) return false;
+  var i = 0;
+  while (i < a.length && a[i] == b[i]) {
+    i++;
+  }
+  if (a.length == b.length) i++;
+  for (; i < a.length; i++) {
+    if (a[i] != b[i + b.length - a.length]) return false;
+  }
+  return true;
 }
 
 /// What [writeTerraTimeline] wrote.
@@ -385,16 +497,21 @@ Future<TerraTimelineReport> writeTerraTimeline(
   String? revision,
   DateTime? builtAt,
 }) async {
-  final index = await StoryLinkIndex.load(db);
-  final ids = timelineEventIds(events);
+  final resolver = await TerraTimelineSourceResolver.load(db);
   var sources = 0;
   var storyLinks = 0;
   var mapped = 0;
   await db.transaction((txn) async {
+    final previous = await loadTerraTimeline(txn);
+    final ids = previous == null
+        ? timelineEventIds(events)
+        : reconcileTimelineIds(previous.events, events);
     await txn.execute(terraTimelineDdl);
+    // Ensure upgraded columns exist even when refreshing a legacy 5-col table.
+    await txn.execute('DROP TABLE IF EXISTS $terraTimelineSourcesTable');
     await txn.execute(terraTimelineSourcesDdl);
+    await txn.execute(terraTimelineSourcesLinkIndexSql);
     await txn.execute(terraTimelineMetaDdl);
-    await txn.delete(terraTimelineSourcesTable);
     await txn.delete(terraTimelineTable);
     await txn.delete(terraTimelineMetaTable);
     final batch = txn.batch();
@@ -416,7 +533,9 @@ Future<TerraTimelineReport> writeTerraTimeline(
         final target = s.target;
         final isStory =
             target != null && RegExp(r'/(BEG|END|NBT)\b').hasMatch(target);
-        final story = target == null ? null : index.mapStoryLink(target);
+        final resolved = resolver.resolve(s.label, target);
+        final story =
+            resolved?.kind == TimelineLinkKind.story ? resolved!.id : null;
         if (isStory) storyLinks++;
         if (story != null) mapped++;
         sources++;
@@ -426,6 +545,9 @@ Future<TerraTimelineReport> writeTerraTimeline(
           'label': s.label,
           'target': target,
           'story_id': story,
+          'link_kind': resolved?.kind.name,
+          'link_id': resolved?.id,
+          'link_anchor': resolved?.anchor,
         });
       }
     }

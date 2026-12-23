@@ -70,7 +70,7 @@ const _enemy = LibraryEntry(
   rawId: 'e1',
 );
 
-List<Override> overrides(MemoryUserStore store) => [
+List<Override> overrides(MemoryUserStore store,{List<EntryTextBlock>? entryTexts}) => [
       materialLibraryProvider
           .overrideWith((ref) => MemoryMaterialLibrary(ref, store)),
       userDataStoreProvider.overrideWith((ref) async => store),
@@ -265,7 +265,7 @@ List<Override> overrides(MemoryUserStore store) => [
         ],
       ),
       entryTextsProvider.overrideWith(
-        (ref, entry) async => const [
+        (ref, entry) async => entryTexts ?? const [
           EntryTextBlock(
             title: '深池侦察犬',
             content: '深池里训练出来的猎犬，嗅觉敏锐，常被放出来探路。'
@@ -419,7 +419,7 @@ void main() {
     expect(find.text('补充资料').first, findsOneWidget);
     expect(find.byKey(const ValueKey('library-continue')), findsOneWidget);
     for (final k in [
-      'main',
+      'archives',
       'activity',
       'memory',
       'roguelike',
@@ -488,7 +488,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     // Arknights first: only its shelves are on the page.
-    for (final k in ['main', 'codex']) {
+    for (final k in ['archives', 'codex']) {
       expect(find.byKey(ValueKey('shelf-$k')), findsOneWidget, reason: k);
     }
     expect(find.byKey(const ValueKey('shelf-ef/main')), findsNothing);
@@ -499,7 +499,7 @@ void main() {
       const Offset(-600, 0),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('shelf-main')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shelf-archives')), findsOneWidget);
     expect(find.byKey(const ValueKey('shelf-ef/main')), findsNothing);
 
     // The Endfield tab is its own page.
@@ -509,7 +509,7 @@ void main() {
     for (final k in ['ef/main', 'ef/archive', 'ef/memory', 'ef/codex']) {
       expect(find.byKey(ValueKey('shelf-$k')), findsOneWidget, reason: k);
     }
-    expect(find.byKey(const ValueKey('shelf-main')), findsNothing);
+    expect(find.byKey(const ValueKey('shelf-archives')), findsNothing);
     expect(find.text('主线任务'), findsOneWidget);
     expect(find.text('情报档案库'), findsOneWidget);
     expect(
@@ -520,7 +520,7 @@ void main() {
     // Back to Arknights: the page is as it was.
     await tester.tap(find.byKey(const ValueKey('library-tab-0')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('shelf-main')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shelf-archives')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -1119,7 +1119,7 @@ void main() {
   testWidgets('home without history shows only the shelves', (tester) async {
     await pumpApp(tester, const MaterialsPage());
     expect(find.byKey(const ValueKey('library-continue')), findsNothing);
-    expect(find.byKey(const ValueKey('shelf-main')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shelf-archives')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -1721,7 +1721,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text(text), findsOneWidget);
-      expect(find.byKey(const ValueKey('shelf-main')), findsNothing);
+      expect(find.byKey(const ValueKey('shelf-archives')), findsNothing);
     }
   });
 }

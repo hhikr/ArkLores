@@ -538,9 +538,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shelfMiniStory => 'Story collections';
 
   @override
-  String get shelfBranchline => 'Interludes';
-
-  @override
   String get shelfMemory => 'Operators';
 
   @override
@@ -1617,6 +1614,45 @@ class AppLocalizationsEn extends AppLocalizations {
   String get librarySortWords => 'Length';
 
   @override
+  String get librarySortStoryline => 'Storyline';
+
+  @override
+  String get storylineOther => 'Other Stories';
+
+  @override
+  String get storylinePrequel => 'Prequel';
+
+  @override
+  String get storylineSequel => 'Sequel';
+
+  @override
+  String get storylineContinuousHint => 'Chronological story arc';
+
+  @override
+  String get storylineDiscreteHint => 'Standalone themed stories';
+
+  @override
+  String get storyArchivesTitle => 'Story Archives';
+
+  @override
+  String get storyArchivesMovement => 'Movements';
+
+  @override
+  String storyArchivesMovementDesc(int n) {
+    return '$n storylines across Main, SideStory & Mini-Stories';
+  }
+
+  @override
+  String get storyArchivesCategories => 'Categories';
+
+  @override
+  String get storyArchivesCategoriesDesc =>
+      'Main Theme · SideStory · Mini-Stories';
+
+  @override
+  String get storyArchivesAllTitle => 'All Stories';
+
+  @override
   String get collectionArtSpoilerTitle => 'May contain spoilers';
 
   @override
@@ -1625,6 +1661,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get collectionArtSpoilerGo => 'Continue';
+
+  @override
+  String portraitSet(int n) {
+    return 'Set $n';
+  }
+
+  @override
+  String portraitTotalLines(int n) {
+    return '$n lines total';
+  }
+
+  @override
+  String portraitUsage(int stories, int lines) {
+    return '$stories stories · $lines lines';
+  }
 
   @override
   String portraitOutfit(int n) {
@@ -1743,6 +1794,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get bookmarksOtherSite => 'A removed site';
+
+  @override
+  String get graphDefaultMode => 'Default graph view';
+
+  @override
+  String get graphLandscape => 'Landscape graph';
+
+  @override
+  String get graphPortrait => 'Portrait list';
 
   @override
   String get settingsAppearance => 'Appearance';
@@ -1938,6 +1998,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String storyArtPackUpdateAvailable(String size) {
     return 'A new story art pack is available ($size).';
+  }
+
+  @override
+  String storyArtPackIncrementalUpdate(String size) {
+    return 'A new story art pack is available (incremental $size).';
   }
 
   @override
@@ -2203,5 +2268,132 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String artGalleryCounts(int portraits, int backgrounds, int cgs) {
     return '$portraits portrait sets · $backgrounds backgrounds · $cgs CGs';
+  }
+
+  @override
+  String get appBackAgainToExit => 'Press back again to exit ArkLores';
+
+  @override
+  String get portraitScopeStory => 'In this story';
+
+  @override
+  String get portraitScopeCollection => 'In this collection';
+
+  @override
+  String portraitScopeCount(int count) {
+    return '$count sets here';
+  }
+
+  @override
+  String bookmarkAuthor(String name) {
+    return 'Note by $name';
+  }
+
+  @override
+  String get excerptEmpty => 'Long-press text to add a bookmark.';
+
+  @override
+  String get bookmarksStoryEmpty =>
+      'No bookmarks in this story. Long-press any line to add one.';
+
+  @override
+  String get bookmarksInStory => 'Story bookmarks';
+
+  @override
+  String bookmarksInStoryCount(int count) {
+    return 'Story bookmarks ($count)';
+  }
+
+  @override
+  String get bookmarkAdd => 'Bookmark';
+
+  @override
+  String get bookmarkRemove => 'Remove bookmark';
+
+  @override
+  String get bookmarkAdded => 'Bookmarked';
+
+  @override
+  String get bookmarkRemoved => 'Bookmark removed';
+
+  @override
+  String get bookmarkUndo => 'Undo';
+
+  @override
+  String get bookmarkAddNote => 'Add note';
+
+  @override
+  String get bookmarkEditNote => 'Edit note';
+
+  @override
+  String get bookmarkNoteHint => 'Add a thought or lore note (optional)';
+
+  @override
+  String get bookmarkNoteSaved => 'Note saved';
+
+  @override
+  String get bookmarkCopyLine => 'Copy line';
+
+  @override
+  String get bookmarkCopied => 'Copied';
+
+  @override
+  String get bookmarkFolders => 'Folders';
+
+  @override
+  String get bookmarkNewFolder => 'New folder';
+
+  @override
+  String get bookmarkFolderName => 'Folder name';
+
+  @override
+  String get bookmarkRenameFolder => 'Rename folder';
+
+  @override
+  String get bookmarkNoFolderNeeded => 'Leave unchecked to keep in All only';
+
+  @override
+  String get bookmarkSourceChanged =>
+      'The source changed. Showing your saved excerpt.';
+
+  @override
+  String get bookmarkDeleteFolder => 'Delete folder';
+
+  @override
+  String get bookmarkDeleteFolderConfirm =>
+      'Delete this folder? All bookmarks will be kept.';
+
+  @override
+  String get bookmarkVoices => 'Voice lines';
+
+  @override
+  String get bookmarkOtherStories => 'Other stories';
+
+  @override
+  String get bookmarkOther => 'Other sources';
+
+  @override
+  String get bookmarkLoadMore => 'Load more';
+
+  @override
+  String get bookmarkSearchHint => 'Search bookmarks, notes, or titles';
+
+  @override
+  String get bookmarkClearAll => 'Clear';
+
+  @override
+  String bookmarkClearConfirm(int count) {
+    return 'Clear all $count bookmarks?';
+  }
+
+  @override
+  String get bookmarkExportMaterial => 'Save to My Materials';
+
+  @override
+  String get bookmarkExported => 'Saved to My Materials';
+
+  @override
+  String bookmarkCount(int count) {
+    return '$count bookmarks';
   }
 }

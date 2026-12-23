@@ -263,7 +263,7 @@ def build(kb, cache, out, groups=None, height=None, previous=None, art_cache=Non
                     stats['patch_bytes' if kind == 'patches' else 'full_bytes'] += len(data)
                 largest.append({'sprite': sprite, 'type': kind, 'bytes': len(data) if data else 0})
             db.commit()
-            if number % 50 == 0 or number == len(grouped):
+            if number == 1 or number % 10 == 0 or number == len(grouped):
                 print(f'groups={number}/{len(grouped)}', flush=True)
         art_stats = add_art(db, old, old_signatures, kb, art_cache, arkwaifu_db, encode, fetcher, workers, quality=spec['quality'], variant=variant) if art_cache and arkwaifu_db else {}
         stats.update(art_stats)

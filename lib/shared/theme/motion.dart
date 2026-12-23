@@ -29,7 +29,7 @@ abstract final class Motion {
   static const sheetOut = Duration(milliseconds: 240);
   static const dialogIn = Duration(milliseconds: 280);
   static const dialogOut = Duration(milliseconds: 180);
-  static const toastHold = Duration(milliseconds: 2000);
+  static const toastHold = Duration(milliseconds: 1500);
 
   /// [value], or nothing when the system asks for reduced motion.
   static Duration of(BuildContext context, Duration value) =>

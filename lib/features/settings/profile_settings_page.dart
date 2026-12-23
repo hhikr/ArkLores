@@ -71,7 +71,59 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
               onChanged: _setSkipUnread,
             ),
           ),
+          const SizedBox(height: 24),
+          SectionTitle(title: context.t.graphDefaultMode, code: 'graph'),
+          for (final page in GraphPage.values)
+            Padding(
+              key: ValueKey('settings-graph-${page.name}'),
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 1,
+                    child: Text(
+                      page == GraphPage.timeline
+                          ? context.t.terraTimelineTitle
+                          : context.t.storyArchivesMovement,
+                      style: theme.ui(15, weight: 600),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: _modeControl(page),
+                  ),
+                ],
+              ),
+            ),
         ],
+      ),
+    );
+  }
+
+  Widget _modeControl(GraphPage page) {
+    final provider = graphLandscapeProvider(page);
+    final landscape = ref.watch(provider);
+    void select(bool value) {
+      if (ref.read(provider) == value) return;
+      ref.read(provider.notifier).state = value;
+      ref.read(settingsServiceProvider).saveGraphLandscape(page, value);
+    }
+
+    return LayoutBuilder(
+      builder: (context, bounds) => GestureDetector(
+        onHorizontalDragEnd: (details) {
+          final left = details.localPosition.dx < bounds.maxWidth / 2;
+          select(Directionality.of(context) == TextDirection.ltr ? left : !left);
+        },
+        child: SegmentedChoice<bool>(
+          options: [
+            (true, context.t.graphLandscape),
+            (false, context.t.graphPortrait),
+          ],
+          value: landscape,
+          onChanged: select,
+        ),
       ),
     );
   }

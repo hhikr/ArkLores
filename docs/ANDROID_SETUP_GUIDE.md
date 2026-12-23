@@ -90,13 +90,13 @@ App 只认校验值与构建时写进去的一致的库，所以要连包一起�
 
 ## 发布（开发者明确同意后）
 
-1. 改 `pubspec.yaml` 版本（Android build 号递增，v0.21.0 是 46）与 `lib/shared/app_version.dart`，更新 CHANGELOG 与文档。
+1. 改 `pubspec.yaml` 版本（Android build 号递增，v1.2.0 是 51）与 `lib/shared/app_version.dart`，更新 CHANGELOG 与文档。
 2. 先 `git fetch`，确认 `origin/main` 没有这条分支之外的新提交（别的会话可能已经发过版），有就先合进来再跑测试。
 3. 知识库有变化：按 `GAMEDATA_BUILD_PIPELINE.md` §7 先发布知识库（`tools/publish_gamedata.ps1`，原地替换 `gamedata-channel` Release 上的文件）。
    知识库只放在那里，App 的 Release 不带知识库。
 4. 工作区干净（`coverage/` 已 gitignore），提交并推送功能分支。
-5. `.\tools\release_app.ps1 -Version <v> -NotesFile <说明.md> [-Stable]`（Linux/云端：`tools/release_app.sh`，`STABLE=1`）：
-   推 `release/v<v>` → `android-release.yml` 构建签名并校验证书指纹 `b1b09ebf…e364` → 下载 APK → 建 Release，上传 APK 和 `.sha256`。
+5. `.\tools\release_app.ps1 -Version <v> -NotesFile <说明.md> [-Stable] [-Ci]`（Linux/云端：`tools/release_app.sh`，`STABLE=1`）：
+   默认在本机调用 `install_local.ps1 -BuildOnly` 构建并用正式密钥签名（约 2 分钟），推 `release/v<v>`、建 Release 并上传 APK 和 `.sha256`；传入 `-Ci` 时改由 GitHub Actions `android-release.yml` 构建签名并校验证书指纹 `b1b09ebf…e364` 后下载上传。
    说明的格式：第一段一句话说这一版是什么；接着按方面分节；末尾 `---` 后一行“知识库：统一放在 [知识库（App 从这里检查更新）](…/releases/tag/gamedata-channel)……”，再一行 APK 的 SHA-256。
 6. 开 PR 把功能分支合回 `main`（开发者合并）；合并后删掉功能分支；撤下被正式版取代的预发布（Release 与 tag）；删掉 `release/v<v>` 分支（tag 指向同一提交）。
 

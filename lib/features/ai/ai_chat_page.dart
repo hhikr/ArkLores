@@ -10,6 +10,7 @@ import '../../core/library/portrait_provider.dart'
 import '../../core/llm/llm_provider.dart' show embeddingClientProvider;
 import '../../shared/l10n/l10n.dart';
 import '../../shared/providers/bars_provider.dart';
+import '../../shared/providers/handoff_provider.dart';
 import '../../shared/providers/settings_provider.dart';
 import '../../shared/providers/theme_provider.dart';
 import '../../shared/theme/app_theme.dart';
@@ -55,6 +56,24 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
   /// pace. Only a new question scrolls (once) to the end. The ↓ button
   /// shows whenever the end is out of view.
   final ValueNotifier<bool> _showJumpToEnd = ValueNotifier(false);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final pending = ref.read(askDraftRequestProvider);
+      if (pending != null) _applyAskDraft(pending);
+    });
+  }
+
+  void _applyAskDraft(AskDraftRequest request) {
+    ref.read(askDraftRequestProvider.notifier).state = null;
+    _inputController.value = TextEditingValue(
+      text: request.text,
+      selection: TextSelection.collapsed(offset: request.text.length),
+    );
+  }
 
   @override
   void dispose() {
@@ -108,6 +127,9 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AskDraftRequest?>(askDraftRequestProvider, (_, next) {
+      if (next != null) _applyAskDraft(next);
+    });
     final theme = ref.watch(themeProvider);
     final isConfigured = ref.watch(apiConfigProvider).isValid;
     return Scaffold(

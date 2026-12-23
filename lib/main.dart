@@ -30,6 +30,11 @@ import 'shared/widgets/industrial_ui.dart';
 import 'shared/widgets/launch_curtain.dart';
 import 'shared/widgets/smooth_page_route.dart';
 
+/// Shared route observer so immersive landscape graph pages restore unlocked
+/// orientation when pushing subpages and re-apply landscape on return.
+final RouteObserver<ModalRoute<void>> appRouteObserver =
+    RouteObserver<ModalRoute<void>>();
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -95,9 +100,14 @@ void main() async {
           false,),
     ).wait,
   ).wait;
-  final storyArtFolded = await load(
-    'story art folds', settingsService.loadStoryArtFolded, true,
-  );
+  final (storyArtFolded, graphModes) = await (
+    load('story art folds', settingsService.loadStoryArtFolded, true),
+    Future.wait([
+      for (final page in GraphPage.values)
+        load(page.name, () => settingsService.loadGraphLandscape(page), true)
+            .then((value) => MapEntry(page, value)),
+    ]),
+  ).wait;
   // Apply the user's per-session AI log toggle before any agent runs.
   AgentLogger.setEnabled(sessionLogsEnabled);
   // The system starts the app in its own light or dark from now on (a
@@ -116,6 +126,7 @@ void main() async {
         initialReadingFontProvider.overrideWithValue(readingFont),
         initialContextWarnTokensProvider.overrideWithValue(contextWarnTokens),
         initialCompactPercentProvider.overrideWithValue(compactPercent),
+        initialGraphModesProvider.overrideWithValue(Map.fromEntries(graphModes)),
         initialStoryArtFoldedProvider.overrideWithValue(storyArtFolded),
         initialTokenPricesProvider.overrideWithValue(tokenPrices),
         initialSkipOperatorNamesProvider.overrideWithValue(skipOperatorNames),
@@ -151,6 +162,7 @@ class ArkLoresApp extends ConsumerWidget {
     return MaterialApp(
       title: 'ArkLores',
       debugShowCheckedModeBanner: false,
+      navigatorObservers: [appRouteObserver],
       themeMode: theme.isDark ? ThemeMode.dark : ThemeMode.light,
       // Theme changes switch at once: the app's tokens change in one frame,
       // so Material's 200 ms colour fade would only lag behind them.

@@ -17,6 +17,7 @@ import '../../shared/widgets/press_feedback.dart';
 import 'collection_art_page.dart';
 import 'portrait_sheet.dart';
 import 'story_art_viewer.dart';
+import 'story_cover_tile.dart';
 
 const double _gap = 8;
 const double _gutter = 16;
@@ -25,14 +26,16 @@ const double _gutter = 16;
 /// backgrounds and CGs under the collection each first appears in. One search
 /// over all three: names, picture titles and collections.
 class StoryArtGalleryPage extends ConsumerStatefulWidget {
-  const StoryArtGalleryPage({super.key});
+  const StoryArtGalleryPage({super.key, this.pickTimelineArt = false});
+  final bool pickTimelineArt;
   @override
   ConsumerState<StoryArtGalleryPage> createState() =>
       _StoryArtGalleryPageState();
 }
 
 class _StoryArtGalleryPageState extends ConsumerState<StoryArtGalleryPage> {
-  String kind = 'portrait', query = '';
+  late String kind = widget.pickTimelineArt ? 'scene' : 'portrait';
+  String query = '';
   final scroll = ScrollController();
   final searchController = TextEditingController();
 
@@ -87,6 +90,9 @@ class _StoryArtGalleryPageState extends ConsumerState<StoryArtGalleryPage> {
           ),
         ],
         initial: 0,
+        onPick: widget.pickTimelineArt
+            ? () => Navigator.of(context).pop(art.shot)
+            : null,
       );
 
   @override
@@ -102,9 +108,11 @@ class _StoryArtGalleryPageState extends ConsumerState<StoryArtGalleryPage> {
     int count(List<GalleryArtGroup> groups) =>
         groups.fold(0, (sum, group) => sum + group.shots.length);
     final groups = kind == 'scene' ? scenes : cgs;
+    final allShots =
+        kind == 'portrait' ? const <CollectionArtShot>[] : gallery.shots(kind);
     final empty = kind == 'portrait' ? portraits.isEmpty : groups.isEmpty;
     return PageScaffold(
-      title: context.t.collectionArtTitle,
+      title: widget.pickTimelineArt ? '选择年表节点图片' : context.t.collectionArtTitle,
       body: Padding(
         padding: pagePadding(context, EdgeInsets.zero, topBar: false),
         child: Column(
@@ -136,10 +144,11 @@ class _StoryArtGalleryPageState extends ConsumerState<StoryArtGalleryPage> {
               padding: const EdgeInsets.fromLTRB(_gutter, 0, _gutter, 12),
               child: SegmentedChoice(
                 options: [
-                  (
-                    'portrait',
-                    '${context.t.artGalleryPortraits} ${portraits.length}',
-                  ),
+                  if (!widget.pickTimelineArt)
+                    (
+                      'portrait',
+                      '${context.t.artGalleryPortraits} ${portraits.length}',
+                    ),
                   (
                     'scene',
                     '${context.t.artGalleryBackgrounds} ${count(scenes)}',
@@ -158,7 +167,11 @@ class _StoryArtGalleryPageState extends ConsumerState<StoryArtGalleryPage> {
               child: result.isLoading && !result.hasValue
                   ? const LoadingView()
                   : empty
-                      ? EmptyState(text: context.t.artGalleryEmpty)
+                      ? EmptyState(
+                          text: widget.pickTimelineArt && !gallery.available
+                              ? '暂无背景或 CG，请先在资料设置中安装剧情美术包'
+                              : context.t.artGalleryEmpty,
+                        )
                       : CustomScrollView(
                           key: ValueKey('gallery-list-$kind'),
                           controller: scroll,
@@ -170,13 +183,12 @@ class _StoryArtGalleryPageState extends ConsumerState<StoryArtGalleryPage> {
                             if (kind == 'portrait')
                               _SpeakerWall(portraits: portraits)
                             else
-                              for (final (i, group) in groups.indexed)
-                                ..._group(
+                              for (var i = 0; i < groups.length; i += 2)
+                                ..._row(
                                   theme,
-                                  i,
-                                  group,
-                                  open: _open(group, folded),
-                                  all: gallery.shots(kind),
+                                  groups.skip(i).take(2).toList(),
+                                  folded: folded,
+                                  all: allShots,
                                   titles: gallery.search.artTitles,
                                 ),
                             SliverPadding(
@@ -205,114 +217,87 @@ class _StoryArtGalleryPageState extends ConsumerState<StoryArtGalleryPage> {
     );
   }
 
-  /// A collection: its place in the order the stories came out, its name and
-  /// how many pictures; under it, when open, the pictures.
-  List<Widget> _group(
+  List<Widget> _row(
     AppThemeTokens theme,
-    int index,
-    GalleryArtGroup group, {
-    required bool open,
+    List<GalleryArtGroup> row, {
+    required bool folded,
     required List<CollectionArtShot> all,
     required Map<String, String> titles,
   }) =>
       [
         SliverToBoxAdapter(
-          child: Semantics(
-            button: true,
-            expanded: open,
-            child: FoldBlock(
-              headKey: ValueKey('gallery-group-$kind-${group.id}'),
-              open: open,
-              onTap: () => setState(() {
-                final key = (kind, group.id);
-                if (!turned.remove(key)) turned.add(key);
-              }),
-              head: Container(
-                constraints: const BoxConstraints(minHeight: 56),
-                padding: const EdgeInsets.symmetric(horizontal: _gutter),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: theme.divider)),
-                ),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 34,
-                      child: Text(
-                        (index + 1).toString().padLeft(2, '0'),
-                        style: theme.field(color: theme.textMuted),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        group.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.heading(15),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Text('${group.shots.length}', style: theme.field()),
-                    const SizedBox(width: 4),
-                    AnimatedRotation(
-                      turns: open ? 0 : -0.25,
-                      duration: Motion.of(context, Motion.wipe),
-                      curve: Motion.mech,
-                      child: Icon(
-                        Icons.expand_more_sharp,
-                        size: 22,
-                        color: open ? theme.textPrimary : theme.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(_gutter, 12, _gutter, 0),
+            child: StoryCoverRow(
+              children: [
+                for (final group in row)
+                  StoryCoverTile(
+                    key: ValueKey('gallery-group-$kind-${group.id}'),
+                    collectionId: group.id,
+                    title: group.title,
+                    count: group.shots.length,
+                    expanded: _open(group, folded),
+                    onTap: () => setState(() {
+                      final key = (kind, group.id);
+                      if (!turned.remove(key)) turned.add(key);
+                    }),
+                  ),
+              ],
             ),
           ),
         ),
-        if (open)
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(_gutter, 12, _gutter, 20),
-            sliver: SliverLayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.crossAxisExtent;
-                final columns = (width / 200).floor().clamp(2, 6);
-                final tile = (width - _gap * (columns - 1)) / columns;
-                return SliverGrid.builder(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: columns,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: _gap,
-                    mainAxisExtent: tile * 9 / 16 + 26,
-                  ),
-                  itemCount: group.shots.length,
-                  itemBuilder: (context, i) {
-                    final art = group.shots[i];
-                    final title = titles[art.shot.image];
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          child: ArtThumbnail(
-                            art: art,
-                            onTap: () => _openShot(art, all),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          title == null || title.isEmpty
-                              ? art.storyTitle
-                              : title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.ui(12, color: theme.textSecondary),
-                        ),
-                      ],
-                    );
-                  },
-                );
-              },
+        for (final group in row)
+          if (_open(group, folded)) ...[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(_gutter, 12, _gutter, 0),
+                child: Text(group.title, style: theme.heading(15)),
+              ),
             ),
-          ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(_gutter, 12, _gutter, 20),
+              sliver: SliverLayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.crossAxisExtent;
+                  final columns = (width / 200).floor().clamp(2, 6);
+                  final tile = (width - _gap * (columns - 1)) / columns;
+                  return SliverGrid.builder(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: _gap,
+                      mainAxisExtent: tile * 9 / 16 + 26,
+                    ),
+                    itemCount: group.shots.length,
+                    itemBuilder: (context, i) {
+                      final art = group.shots[i];
+                      final title = titles[art.shot.image];
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: ArtThumbnail(
+                              art: art,
+                              onTap: () => _openShot(art, all),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            title == null || title.isEmpty
+                                ? art.storyTitle
+                                : title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.ui(12, color: theme.textSecondary),
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
       ];
 }
 

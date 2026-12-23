@@ -14,6 +14,7 @@ import '../../shared/widgets/industrial_ui.dart';
 import '../../shared/widgets/page_frame.dart';
 import 'library_pages.dart';
 import 'library_widgets.dart';
+import 'terra_timeline_page.dart';
 
 // ─── One operator ─────────────────────────────────────────────────
 
@@ -21,9 +22,10 @@ import 'library_widgets.dart';
 /// place — record sets (密录), modules, skins, paradox simulation stages and
 /// the profile text.
 class OperatorPage extends ConsumerWidget {
-  const OperatorPage({super.key, required this.entryId});
+  const OperatorPage({super.key, required this.entryId, this.focusSection});
 
   final String entryId;
+  final String? focusSection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -53,6 +55,10 @@ class OperatorPage extends ConsumerWidget {
             .watch(collectionWordCountsProvider(gameOfId(entryId)))
             .valueOrNull ??
         const <String, int>{};
+    final timelineIds = gameOfId(entryId) == Game.arknights
+        ? (ref.watch(timelineEventsForEntryProvider(e.id)).valueOrNull ??
+            const <String>[])
+        : const <String>[];
 
     // The collections below it by kind (in kind order: missions, Baker,
     // Dijiang), each kind in game order.
@@ -101,8 +107,8 @@ class OperatorPage extends ConsumerWidget {
         child: CustomScrollView(
           slivers: [
             SliverPadding(
-              padding:
-                  pagePadding(context, const EdgeInsets.fromLTRB(16, 0, 16, 32)),
+              padding: pagePadding(
+                  context, const EdgeInsets.fromLTRB(16, 0, 16, 32),),
               sliver: SliverMainAxisGroup(
                 slivers: [
                   SliverList.list(
@@ -111,6 +117,27 @@ class OperatorPage extends ConsumerWidget {
                         padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
                         child: _headerCard(context, theme, e, records, byType),
                       ),
+                      if (timelineIds.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10, bottom: 4),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: AppButton(
+                              '年表相关事件（${timelineIds.length} 条）',
+                              key: const ValueKey('operator-timeline-link'),
+                              kind: ButtonKind.quiet,
+                              small: true,
+                              icon: Icons.timeline_sharp,
+                              onPressed: () => pushLibraryPage(
+                                context,
+                                (_) => TerraTimelinePage(
+                                  scopedEventIds: timelineIds,
+                                  scopeLabel: entryName(e),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       // The profile (archive) leads: it is what the page is about. Each
                       // of its parts folds (open or not as Settings say); it is built
                       // only as far as it is on screen.
@@ -120,13 +147,15 @@ class OperatorPage extends ConsumerWidget {
                       ],
                     ],
                   ),
-                  for (final b in blocks)
+                  for (final (i, b) in blocks.indexed)
                     EntryPage.textSliver(
                       theme,
                       e,
                       b,
                       ref.watch(nicknameProvider),
                       padding: EdgeInsets.zero,
+                      focusSection: focusSection,
+                      occurrence: EntryPage.occurrence(blocks, i),
                     ),
                   SliverList.list(
                     children: [
@@ -245,7 +274,8 @@ class OperatorPage extends ConsumerWidget {
       children: [
         Row(
           children: [
-            Icon(shelfIcon(operatorShelf), color: theme.textSecondary, size: 18),
+            Icon(shelfIcon(operatorShelf),
+                color: theme.textSecondary, size: 18,),
             const SizedBox(width: 6),
             Text(
               context.t.shelfMemory,

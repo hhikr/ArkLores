@@ -46,6 +46,10 @@ abstract class AppThemeTokens {
   // ─── Semantic colours ──────────────────────────────────────────
   // "Look at this" has no colour of its own: an accent block with ink.
 
+  /// Explicit dismissal controls, including the always-dark toast bar.
+  static const closeOnDark = Color(0xFFFF5959);
+  static const closeOnLight = Color(0xFFCA2020);
+
   /// Deleting, and nothing else.
   Color get danger;
 

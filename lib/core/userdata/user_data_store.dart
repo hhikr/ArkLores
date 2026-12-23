@@ -13,6 +13,7 @@
 library;
 
 import 'package:sqflite_common/sqlite_api.dart';
+import 'package:uuid/uuid.dart';
 
 import 'library_ref.dart';
 
@@ -91,6 +92,85 @@ final List<Future<void> Function(DatabaseExecutor db)> userDataMigrations = [
       'WHERE total_lines > 0 AND furthest >= total_lines - 3',
     );
   },
+  // v5: line-level text bookmarks with optional user notes.
+  (db) async {
+    await db.execute('''
+      CREATE TABLE bookmarks (
+        id         TEXT PRIMARY KEY,
+        ref        TEXT NOT NULL,
+        title      TEXT NOT NULL,
+        line_index INTEGER NOT NULL,
+        speaker    TEXT NOT NULL DEFAULT '',
+        snippet    TEXT NOT NULL DEFAULT '',
+        note       TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(ref, line_index)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_bookmarks_updated ON bookmarks(updated_at)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_bookmarks_ref ON bookmarks(ref, line_index)',
+    );
+  },
+  // v6: replace the v5 start-only constraint. The snippet is the only
+  // surviving text for older bookmarks, so retain it as their snapshot.
+  (db) async {
+    await db.execute('ALTER TABLE bookmarks RENAME TO bookmarks_v5');
+    await db.execute('''
+      CREATE TABLE bookmarks (
+        id TEXT PRIMARY KEY,
+        ref TEXT NOT NULL,
+        title TEXT NOT NULL,
+        line_index INTEGER NOT NULL,
+        end_line_index INTEGER NOT NULL CHECK(end_line_index >= line_index),
+        speaker TEXT NOT NULL DEFAULT '',
+        snippet TEXT NOT NULL DEFAULT '',
+        quote TEXT NOT NULL,
+        before_text TEXT NOT NULL DEFAULT '',
+        after_text TEXT NOT NULL DEFAULT '',
+        collection_id TEXT NOT NULL DEFAULT '',
+        collection_title TEXT NOT NULL DEFAULT '',
+        source_kind TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      INSERT INTO bookmarks (id, ref, title, line_index, end_line_index,
+         speaker, snippet, quote, note, created_at, updated_at)
+      SELECT id, ref, title, line_index, line_index,
+         speaker, snippet, snippet, note, created_at, updated_at
+      FROM bookmarks_v5 ORDER BY rowid
+    ''');
+    await db.execute('DROP TABLE bookmarks_v5');
+    // Keep long excerpts out of the index. Compare the snapshot inside
+    // each write transaction so changed text can reuse the same position.
+    await db.execute(
+      'CREATE INDEX idx_bookmarks_range ON bookmarks(ref, line_index, end_line_index)',
+    );
+    await db
+        .execute('CREATE INDEX idx_bookmarks_created ON bookmarks(created_at)');
+    await db.execute('''
+      CREATE TABLE bookmark_folders (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE bookmark_memberships (
+        bookmark_id TEXT NOT NULL REFERENCES bookmarks(id) ON DELETE CASCADE,
+        folder_id TEXT NOT NULL REFERENCES bookmark_folders(id) ON DELETE CASCADE,
+        PRIMARY KEY(bookmark_id, folder_id)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_memberships_folder ON bookmark_memberships(folder_id, bookmark_id)',
+    );
+  },
 ];
 
 /// A pass over a story counts when it began within this share of the text
@@ -106,6 +186,96 @@ const Duration readingEndDwell = Duration(seconds: 3);
 
 /// Schema version produced by [userDataMigrations].
 int get userDataSchemaVersion => userDataMigrations.length;
+
+/// Longest snippet kept per bookmark entry, in characters.
+const int bookmarkSnippetLength = 120;
+
+class BookmarkFolder {
+  const BookmarkFolder({required this.id, required this.name});
+
+  final String id;
+  final String name;
+}
+
+/// A snapshot of an inclusive range of text, independent of the source.
+class BookmarkEntry {
+  const BookmarkEntry({
+    required this.id,
+    required this.ref,
+    required this.title,
+    required this.lineIndex,
+    required this.speaker,
+    required this.snippet,
+    required this.note,
+    required this.createdAt,
+    required this.updatedAt,
+    int? endLineIndex,
+    String? quote,
+    this.beforeText = '',
+    this.afterText = '',
+    this.collectionId = '',
+    this.collectionTitle = '',
+    this.sourceKind = '',
+    this.folderIds = const {},
+  })  : endLineIndex = endLineIndex ?? lineIndex,
+        quote = quote ?? snippet;
+
+  factory BookmarkEntry.fromRow(Map<String, Object?> row) => BookmarkEntry(
+        id: row['id']! as String,
+        ref: row['ref']! as String,
+        title: row['title']! as String,
+        lineIndex: (row['line_index']! as num).toInt(),
+        endLineIndex: row['end_line_index'] as int?,
+        quote: row['quote'] as String?,
+        beforeText: row['before_text'] as String? ?? '',
+        afterText: row['after_text'] as String? ?? '',
+        collectionId: row['collection_id'] as String? ?? '',
+        collectionTitle: row['collection_title'] as String? ?? '',
+        sourceKind: row['source_kind'] as String? ?? '',
+        folderIds: Set.unmodifiable(
+          (row['folder_ids'] as String?)?.split(',') ?? const <String>[],
+        ),
+        speaker: (row['speaker'] as String?) ?? '',
+        snippet: (row['snippet'] as String?) ?? '',
+        note: (row['note'] as String?) ?? '',
+        createdAt: DateTime.fromMillisecondsSinceEpoch(
+          (row['created_at']! as num).toInt(),
+        ),
+        updatedAt: DateTime.fromMillisecondsSinceEpoch(
+          (row['updated_at']! as num).toInt(),
+        ),
+      );
+
+  final String id;
+
+  /// Serialized [LibraryRef], e.g. `story:<story_id>`.
+  final String ref;
+  final String title;
+
+  /// 0-based line index inside the item.
+  final int lineIndex;
+  final int endLineIndex;
+  final String quote;
+  final String beforeText;
+  final String afterText;
+  final String collectionId;
+  final String collectionTitle;
+  final String sourceKind;
+  final Set<String> folderIds;
+  final String speaker;
+  final String snippet;
+  final String note;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  bool get hasNote => note.trim().isNotEmpty;
+}
+
+String _bookmarkSnippetOf(String text) {
+  final flat = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (flat.length <= bookmarkSnippetLength) return flat;
+  return '${flat.substring(0, bookmarkSnippetLength)}…';
+}
 
 /// One item the user read: where, and what the line there said.
 class ReadingEntry {
@@ -321,6 +491,7 @@ class UserDataStore {
     // this file, sqflite would stamp the older version number back on it and
     // the newer app would then re-run steps that already happened.
     final db = await factory.openDatabase(path);
+    await db.execute('PRAGMA foreign_keys = ON');
     final from = await db.getVersion();
     if (from < userDataSchemaVersion) {
       await db.transaction((txn) async {
@@ -522,6 +693,293 @@ class UserDataStore {
     final db = await _database;
     await db.delete('materials', where: 'id = ?', whereArgs: [id]);
     await clearHistory(LibraryRef.user(id));
+  }
+
+  // ─── Bookmarks ──────────────────────────────────────────────────
+
+  /// Only an exact range updates a bookmark. Omitted notes, context and
+  /// folder memberships are preserved when the range already exists.
+  Future<BookmarkEntry> saveBookmark({
+    required LibraryRef item,
+    required String title,
+    required int lineIndex,
+    required String speaker,
+    required String snippet,
+    int? endLineIndex,
+    String? quote,
+    String? beforeText,
+    String? afterText,
+    String? collectionId,
+    String? collectionTitle,
+    String? sourceKind,
+    Set<String>? folderIds,
+    String? note,
+  }) async {
+    final db = await _database;
+    final end = endLineIndex ?? lineIndex;
+    return db.transaction((txn) async {
+      final now = _clock().millisecondsSinceEpoch;
+      final ref = item.toString();
+      final existing = await txn.query(
+        'bookmarks',
+        columns: ['id'],
+        where: 'ref = ? AND line_index = ? AND end_line_index = ? AND quote = ?',
+        whereArgs: [ref, lineIndex, end, quote ?? snippet],
+      );
+      final values = {
+        'title': title,
+        'speaker': speaker.trim(),
+        'snippet': _bookmarkSnippetOf(snippet),
+        'quote': quote ?? snippet,
+        if (beforeText != null) 'before_text': beforeText,
+        if (afterText != null) 'after_text': afterText,
+        if (collectionId != null) 'collection_id': collectionId,
+        if (collectionTitle != null) 'collection_title': collectionTitle,
+        if (sourceKind != null) 'source_kind': sourceKind,
+        if (note != null) 'note': note.trim(),
+        'updated_at': now,
+      };
+      final String id;
+      if (existing.isEmpty) {
+        id = const Uuid().v4();
+        await txn.insert('bookmarks', {
+          'id': id,
+          'ref': ref,
+          'line_index': lineIndex,
+          'end_line_index': end,
+          'created_at': now,
+          ...values,
+        });
+      } else {
+        id = existing.single['id']! as String;
+        await txn.update('bookmarks', values, where: 'id = ?', whereArgs: [id]);
+      }
+      if (folderIds != null) await _setFolders(txn, id, folderIds);
+      return (await _readBookmarks(txn, 'WHERE id = ?', [id])).single;
+    });
+  }
+
+  /// An intervening save of the same range takes precedence over undo.
+  Future<void> restoreBookmark(BookmarkEntry entry) async {
+    final db = await _database;
+    await db.transaction((txn) async {
+      final replacement = await txn.query(
+        'bookmarks',
+        columns: ['id'],
+        where: 'ref = ? AND line_index = ? AND end_line_index = ? AND quote = ?',
+        whereArgs: [entry.ref, entry.lineIndex, entry.endLineIndex, entry.quote],
+      );
+      if (replacement.isNotEmpty) return;
+      await txn.insert(
+        'bookmarks',
+        {
+          'id': entry.id,
+          'ref': entry.ref,
+          'title': entry.title,
+          'line_index': entry.lineIndex,
+          'end_line_index': entry.endLineIndex,
+          'speaker': entry.speaker,
+          'snippet': entry.snippet,
+          'quote': entry.quote,
+          'before_text': entry.beforeText,
+          'after_text': entry.afterText,
+          'collection_id': entry.collectionId,
+          'collection_title': entry.collectionTitle,
+          'source_kind': entry.sourceKind,
+          'note': entry.note,
+          'created_at': entry.createdAt.millisecondsSinceEpoch,
+          'updated_at': entry.updatedAt.millisecondsSinceEpoch,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      final changes = await txn.rawQuery('SELECT changes() AS n');
+      if (changes.single['n'] == 1) {
+        await _setFolders(txn, entry.id, entry.folderIds);
+      }
+    });
+  }
+
+  Future<void> updateBookmarkNote(
+    String id,
+    String note, {
+    Set<String>? folderIds,
+  }) async {
+    final db = await _database;
+    await db.transaction((txn) async {
+      await txn.update(
+        'bookmarks',
+        {
+          'note': note.trim(),
+          'updated_at': _clock().millisecondsSinceEpoch,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (folderIds != null) await _setFolders(txn, id, folderIds);
+    });
+  }
+
+  Future<void> deleteBookmark(String id) async {
+    final db = await _database;
+    await db.delete('bookmarks', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> deleteBookmarkAt(LibraryRef item, int lineIndex) async {
+    final db = await _database;
+    await db.delete(
+      'bookmarks',
+      where: 'ref = ? AND line_index = ? AND end_line_index = line_index',
+      whereArgs: [item.toString(), lineIndex],
+    );
+  }
+
+  Future<void> clearBookmarks() async {
+    final db = await _database;
+    await db.delete('bookmarks');
+  }
+
+  Future<List<BookmarkFolder>> bookmarkFolders() async {
+    final db = await _database;
+    final rows = await db.query('bookmark_folders', orderBy: 'rowid');
+    return [
+      for (final row in rows)
+        BookmarkFolder(id: row['id']! as String, name: row['name']! as String),
+    ];
+  }
+
+  Future<BookmarkFolder> createBookmarkFolder(String name) async {
+    final db = await _database;
+    final folder = BookmarkFolder(id: const Uuid().v4(), name: name.trim());
+    if (folder.name.isEmpty) throw ArgumentError.value(name, 'name');
+    await db.insert('bookmark_folders', {'id': folder.id, 'name': folder.name});
+    return folder;
+  }
+
+  Future<void> renameBookmarkFolder(String id, String name) async {
+    if (name.trim().isEmpty) throw ArgumentError.value(name, 'name');
+    final db = await _database;
+    await db.update(
+      'bookmark_folders',
+      {'name': name.trim()},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<void> deleteBookmarkFolder(String id) async {
+    final db = await _database;
+    await db.delete('bookmark_folders', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> setBookmarkFolders(String id, Set<String> folderIds) async {
+    final db = await _database;
+    await db.transaction((txn) async {
+      await txn.update(
+        'bookmarks',
+        {'updated_at': _clock().millisecondsSinceEpoch},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      await _setFolders(txn, id, folderIds);
+    });
+  }
+
+  // A folder may have disappeared while editing or waiting to undo.
+  Future<void> _setFolders(
+    Transaction txn,
+    String id,
+    Set<String> folderIds,
+  ) async {
+    final batch = txn.batch();
+    batch.delete(
+      'bookmark_memberships',
+      where: 'bookmark_id = ?',
+      whereArgs: [id],
+    );
+    for (final folder in folderIds) {
+      batch.rawInsert(
+        '''
+        INSERT INTO bookmark_memberships (bookmark_id, folder_id)
+        SELECT b.id, f.id FROM bookmarks b, bookmark_folders f
+        WHERE b.id = ? AND f.id = ?
+      ''',
+        [id, folder],
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  // Folder IDs are UUIDs, so a comma is an unambiguous separator. The
+  // subquery keeps each bookmark on one row before pagination.
+  Future<List<BookmarkEntry>> _readBookmarks(
+    DatabaseExecutor db,
+    String clause,
+    List<Object?> args,
+  ) async {
+    final rows = await db.rawQuery(
+      '''
+      SELECT b.*, (SELECT group_concat(folder_id) FROM bookmark_memberships
+                   WHERE bookmark_id = b.id) AS folder_ids
+      FROM bookmarks b $clause
+    ''',
+      args,
+    );
+    return rows.map(BookmarkEntry.fromRow).toList();
+  }
+
+  Future<List<BookmarkEntry>> bookmarksFor(LibraryRef item) async =>
+      _readBookmarks(
+        await _database,
+        'WHERE ref = ? ORDER BY line_index, end_line_index',
+        [item.toString()],
+      );
+
+  (String, List<Object?>) _bookmarkFilter(String query, String? folderId) {
+    final clauses = <String>[];
+    final args = <Object?>[];
+    if (folderId != null) {
+      clauses.add(
+        'id IN (SELECT bookmark_id FROM bookmark_memberships WHERE folder_id = ?)',
+      );
+      args.add(folderId);
+    }
+    if (query.trim().isNotEmpty) {
+      const fields = [
+        'title',
+        'speaker',
+        'snippet',
+        'quote',
+        'note',
+        'collection_title',
+      ];
+      final matches = fields.map((f) => 'instr(lower($f), lower(?)) > 0');
+      clauses.add('(${matches.join(' OR ')})');
+      args.addAll(List.filled(fields.length, query.trim()));
+    }
+    return (clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}', args);
+  }
+
+  /// Newest added first, even after editing a note or folder assignment.
+  Future<List<BookmarkEntry>> allBookmarks({
+    String query = '',
+    String? folderId,
+    int? limit,
+    int offset = 0,
+  }) async {
+    final (where, args) = _bookmarkFilter(query, folderId);
+    return _readBookmarks(
+      await _database,
+      '$where ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?',
+      [...args, limit ?? -1, offset],
+    );
+  }
+
+  Future<int> bookmarkCount({String query = '', String? folderId}) async {
+    final db = await _database;
+    final (where, args) = _bookmarkFilter(query, folderId);
+    final rows =
+        await db.rawQuery('SELECT COUNT(*) AS n FROM bookmarks $where', args);
+    return rows.single['n']! as int;
   }
 
   int _serial = 0;

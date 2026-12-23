@@ -59,19 +59,118 @@ class GameDataChannel {
   }
 }
 
+/// One incremental SQLite patch (.patch.db.gz) taking an asset from [fromSha]
+/// to [toSha]. Older app builds ignore the `patches` field and download the
+/// full asset as before.
+class IncrementalPatch {
+  const IncrementalPatch({
+    required this.fromSha,
+    required this.toSha,
+    required this.url,
+    required this.sha256,
+    this.size = 0,
+  });
+
+  final String fromSha;
+  final String toSha;
+  final String url;
+  final String sha256;
+  final int size;
+
+  static IncrementalPatch? fromJson(Object? value) {
+    if (value is! Map) return null;
+    String text(String key) =>
+        value[key] is String ? (value[key] as String).trim() : '';
+    int number(String key) => switch (value[key]) {
+          final int n => n,
+          final String s => int.tryParse(s.trim()) ?? 0,
+          _ => 0,
+        };
+    final from = text('from_sha').toLowerCase();
+    final to = text('to_sha').toLowerCase();
+    final url = text('url');
+    final sha = text('sha256').toLowerCase();
+    if (from.isEmpty || to.isEmpty || url.isEmpty || sha.isEmpty) return null;
+    return IncrementalPatch(
+      fromSha: from,
+      toSha: to,
+      url: url,
+      sha256: sha,
+      size: number('size'),
+    );
+  }
+
+  static List<IncrementalPatch> parseList(Object? raw) {
+    if (raw is! List) return const [];
+    return [
+      for (final item in raw)
+        if (fromJson(item) case final patch?) patch,
+    ];
+  }
+}
+
+/// Finds the shortest patch chain from [fromSha] to [toSha] (at most
+/// [maxHops] patches). Returns null when no chain exists or when the total
+/// patch size is not meaningfully smaller than [fullSize].
+List<IncrementalPatch>? resolvePatchChain({
+  required String? fromSha,
+  required String toSha,
+  required List<IncrementalPatch> patches,
+  int? fullSize,
+  double maxRatio = 0.70,
+  int maxHops = 5,
+}) {
+  final start = fromSha?.trim().toLowerCase() ?? '';
+  final target = toSha.trim().toLowerCase();
+  if (start.isEmpty || target.isEmpty || start == target || patches.isEmpty) {
+    return null;
+  }
+  final byFrom = <String, List<IncrementalPatch>>{};
+  for (final p in patches) {
+    (byFrom[p.fromSha.toLowerCase()] ??= []).add(p);
+  }
+  final queue = <List<IncrementalPatch>>[
+    for (final p in byFrom[start] ?? const <IncrementalPatch>[]) [p],
+  ];
+  final visited = <String>{start};
+  while (queue.isNotEmpty) {
+    final chain = queue.removeAt(0);
+    final current = chain.last.toSha.toLowerCase();
+    if (current == target) {
+      if (fullSize != null && fullSize > 0) {
+        final totalPatchBytes = chain.fold<int>(0, (sum, p) => sum + p.size);
+        if (totalPatchBytes <= 0 || totalPatchBytes >= fullSize * maxRatio) {
+          return null;
+        }
+      }
+      return chain;
+    }
+    if (chain.length >= maxHops || !visited.add(current)) continue;
+    for (final next in byFrom[current] ?? const <IncrementalPatch>[]) {
+      if (!visited.contains(next.toSha.toLowerCase())) {
+        queue.add([...chain, next]);
+      }
+    }
+  }
+  return null;
+}
+
 /// One game's official asset in the channel file.
 class GameDataChannelAsset {
   const GameDataChannelAsset({
     required this.url,
     required this.sha256,
+    this.size = 0,
     this.commit = '',
     this.commitDate = '',
     this.schemaVersion,
     this.minAppBuild,
+    this.patches = const [],
   });
 
   final String url;
   final String sha256;
+  final int size;
 
   /// The game-data commit the asset was made from and when it was made
   /// (Arknights; '' for Endfield, which is not made from a repository).
@@ -84,6 +183,9 @@ class GameDataChannelAsset {
   /// The first app build that can install the asset (the validator of an
   /// older build may ask for tables the asset no longer has).
   final int? minAppBuild;
+
+  /// Optional sequential incremental patches published alongside the full asset.
+  final List<IncrementalPatch> patches;
 
   static GameDataChannelAsset? fromJson(Object? json) {
     if (json is! Map) return null;
@@ -100,10 +202,12 @@ class GameDataChannelAsset {
     return GameDataChannelAsset(
       url: url,
       sha256: sha,
+      size: number('size') ?? 0,
       commit: text('commit'),
       commitDate: text('commit_date'),
       schemaVersion: number('schema_version'),
       minAppBuild: number('min_app_build'),
+      patches: IncrementalPatch.parseList(json['patches']),
     );
   }
 
@@ -130,7 +234,9 @@ GameDataInstaller withChannel(
   final asset = channel?.assets[base.game];
   if (asset == null || !asset.usableBy(appBuild ?? appBuildNumber)) return base;
   if (asset.url == base.releaseAssetUrl.trim() &&
-      asset.sha256.toLowerCase() == base.releaseAssetSha.trim().toLowerCase()) {
+      asset.sha256.toLowerCase() == base.releaseAssetSha.trim().toLowerCase() &&
+      asset.patches.isEmpty &&
+      asset.size == base.releaseAssetSize) {
     return base;
   }
   final baked = DateTime.tryParse(base.releaseAssetCommitDate.trim());
@@ -140,8 +246,10 @@ GameDataInstaller withChannel(
     installDirectory: base.installDirectory,
     releaseAssetUrl: asset.url,
     releaseAssetSha: asset.sha256,
+    releaseAssetSize: asset.size,
     releaseAssetCommit: asset.commit,
     releaseAssetCommitDate: asset.commitDate,
+    releasePatches: asset.patches,
     game: base.game,
   );
 }
@@ -212,10 +320,20 @@ class StoryArtPackAsset {
     this.kbCommit = '',
     this.packVersion = 2,
     this.minAppBuild,
+    this.patches = const [],
   });
   final String url, sha256, kbCommit;
   final int size, packVersion;
   final int? minAppBuild;
+  final List<IncrementalPatch> patches;
+
+  List<IncrementalPatch>? patchChainFrom(String? installedSha) =>
+      resolvePatchChain(
+        fromSha: installedSha,
+        toSha: sha256,
+        patches: patches,
+        fullSize: size > 0 ? size : null,
+      );
 
   static StoryArtPackAsset? fromJson(Object? value) {
     if (value is! Map) return null;
@@ -230,6 +348,7 @@ class StoryArtPackAsset {
       kbCommit: text('kb_commit'),
       packVersion: number('pack_version') ?? 1,
       minAppBuild: number('min_app_build'),
+      patches: IncrementalPatch.parseList(value['patches']),
     );
   }
 

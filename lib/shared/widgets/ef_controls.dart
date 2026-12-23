@@ -324,6 +324,7 @@ class AppSlider extends ConsumerStatefulWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.compact = false,
     this.min = 0,
     this.max = 1,
     this.divisions,
@@ -332,6 +333,7 @@ class AppSlider extends ConsumerStatefulWidget {
     this.semanticValue,
   })  : assert(max > min),
         assert(divisions == null || divisions > 0);
+  final bool compact;
   final double value;
   final double min;
   final double max;
@@ -348,7 +350,7 @@ class _AppSliderState extends ConsumerState<AppSlider> {
   late double _value = widget.value;
   bool _dragging = false;
   bool _focused = false;
-  static const _thumb = 40.0;
+  double get _thumb => widget.compact ? 22 : 40;
 
   @override
   void didUpdateWidget(AppSlider oldWidget) {
@@ -470,8 +472,8 @@ class _AppSliderState extends ConsumerState<AppSlider> {
                       children: [
                         // The track: filled up to the needle.
                         Positioned.fill(
-                          top: 10,
-                          bottom: 10,
+                          top: widget.compact ? 20 : 10,
+                          bottom: widget.compact ? 20 : 10,
                           child: DecoratedBox(
                             decoration: ShapeDecoration(
                               color: theme.divider,
@@ -512,7 +514,7 @@ class _AppSliderState extends ConsumerState<AppSlider> {
                         // two grip lines that take the accent while held.
                         PositionedDirectional(
                           start: x,
-                          top: 4,
+                          top: (48 - _thumb) / 2,
                           width: _thumb,
                           height: _thumb,
                           child: DecoratedBox(
@@ -535,7 +537,7 @@ class _AppSliderState extends ConsumerState<AppSlider> {
                                       ),
                                       curve: Motion.mech,
                                       width: 2,
-                                      height: 14,
+                                      height: widget.compact ? 9 : 14,
                                       color: _dragging
                                           ? theme.accentPrimary
                                           : theme.bgPrimary,

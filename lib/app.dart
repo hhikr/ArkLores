@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'features/ai/ai_chat_page.dart';
@@ -10,6 +11,7 @@ import 'shared/providers/bars_provider.dart';
 import 'shared/providers/handoff_provider.dart';
 import 'shared/providers/settings_provider.dart';
 import 'shared/providers/wiki_navigation_provider.dart';
+import 'shared/widgets/ef_widgets.dart';
 import 'shared/widgets/page_frame.dart';
 
 /// Main shell that wraps the app with bottom navigation and four tabs.
@@ -23,7 +25,10 @@ class MainShell extends ConsumerStatefulWidget {
 }
 
 class _MainShellState extends ConsumerState<MainShell> {
+  static const Duration _exitWindow = Duration(seconds: 2);
+
   int _currentIndex = 0;
+  DateTime? _lastBackAt;
 
   final List<Widget> _pages = const [
     WikiBrowserPage(),
@@ -56,6 +61,17 @@ class _MainShellState extends ConsumerState<MainShell> {
           final handled = await (ref.read(wikiBackHandlerProvider)?.call() ??
               Future.value(false));
           if (handled) return;
+        }
+        final now = DateTime.now();
+        final last = _lastBackAt;
+        if (last != null && now.difference(last) <= _exitWindow) {
+          _lastBackAt = null;
+          await SystemNavigator.pop();
+          return;
+        }
+        _lastBackAt = now;
+        if (context.mounted) {
+          showToast(context, context.t.appBackAgainToExit);
         }
       },
       child: Scaffold(

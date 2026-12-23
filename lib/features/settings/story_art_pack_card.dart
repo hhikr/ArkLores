@@ -122,7 +122,10 @@ class _VariantBlock extends ConsumerWidget {
               ? t.storyArtVariantUnreleased
               : null;
     } else if (s.updateAvailable) {
-      text = t.storyArtPackUpdateAvailable(_size(asset.size));
+      final patchBytes = s.incrementalPatchBytes;
+      text = patchBytes != null
+          ? t.storyArtPackIncrementalUpdate(_size(patchBytes))
+          : t.storyArtPackUpdateAvailable(_size(asset.size));
     } else {
       text = ready ? t.storyArtPackDescription(_size(asset.size)) : null;
     }

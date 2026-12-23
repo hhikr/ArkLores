@@ -44,6 +44,7 @@ import datetime as dt
 import fcntl
 import gzip
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -77,6 +78,10 @@ EF_KEY = 'endfield'
 EF_GZ = 'arklores_endfield_zh.db.gz'
 EF_DB = 'arklores_endfield_zh.db'
 SUPPLEMENT_KEY = 'endfield_supplement'
+# Keep the last N sequential incremental patches per asset in gamedata_channel.json.
+MAX_PATCHES = 5
+# Skip publishing a patch when it is nearly as large as the full asset.
+PATCH_MAX_RATIO = 0.75
 # Room for the downloaded data, the supplement, the old and the new database
 # and the embedding cache.
 EF_ROOM = 3 << 30
@@ -91,7 +96,7 @@ MAX_SHRINK = 0.01
 
 CONTENT_TABLES = ['story_lines', 'normalized_records', 'entries', 'entry_links', 'collections', 'entities',
                   'entity_aliases', 'entity_documents', 'story_catalog', 'story_line_portraits', 'story_art_events',
-                  'terra_timeline', 'terra_timeline_sources']
+                  'terra_timeline', 'terra_timeline_sources', 'story_covers']
 VERIFY_ATTEMPTS = 5
 VERIFY_WAIT = 60
 PRTS_API = 'https://prts.wiki/api.php'
@@ -214,6 +219,12 @@ def pack_counts(path):
     return {key: int(manifest.get(key, 0)) for key in ('sprite_count', 'art_count', 'title_count', 'missing_count', 'art_missing_count')}
 
 
+def pack_artwork_version(path):
+    with closing(read_db(path)) as db:
+        row = db.execute("SELECT value FROM pack_manifest WHERE key='source_artwork_version'").fetchone()
+    return row[0] if row else ''
+
+
 def pack_gained(before, after):
     """Worth a 396 MB download only when it shows something it could not before."""
     return any(after[key] > before[key] for key in ('sprite_count', 'art_count', 'title_count'))
@@ -231,6 +242,37 @@ def next_channel(channel, kb=None, pack=None, hd=None, ef=None):
     if ef:
         result[EF_KEY].update(ef)
     return result
+
+
+def patch_asset_name(asset_key, from_sha, to_sha):
+    return f'patch-{asset_key}-{from_sha[:8].lower()}-{to_sha[:8].lower()}.db.gz'
+
+
+def patch_asset_url(name):
+    return f'https://github.com/{REPO}/releases/download/{TAG}/{name}'
+
+
+def merge_patches(existing, entry, max_keep=MAX_PATCHES):
+    """Appends [entry] to the existing patch list and trims to the last [max_keep]."""
+    items = [p for p in (existing or []) if isinstance(p, dict)]
+    items = [p for p in items if not (p.get('from_sha') == entry['from_sha'] and p.get('to_sha') == entry['to_sha'])]
+    items.append(entry)
+    return items[-max_keep:]
+
+
+def active_patch_names(channel):
+    names = set()
+    for asset in channel.values():
+        if not isinstance(asset, dict):
+            continue
+        for patch in asset.get('patches') or []:
+            if not isinstance(patch, dict):
+                continue
+            url = patch.get('url') or ''
+            name = url.rsplit('/', 1)[-1]
+            if name.startswith('patch-') and name.endswith('.db.gz'):
+                names.add(name)
+    return names
 
 
 def parse_time(text):
@@ -332,23 +374,75 @@ class GitHub:
         self.json('PATCH', f"{self.api}/releases/assets/{fresh['id']}", {'name': name})
 
 
+DOWNLOAD_ATTEMPTS = 5
+DOWNLOAD_BACKOFF = (5, 15, 30, 60)
+
+
 def download(url, path, sha=None, on_progress=None):
-    request = urllib.request.Request(url, headers={'User-Agent': 'arklores-kb-bot'})
-    with urllib.request.urlopen(request, timeout=300) as response, open(path, 'wb') as output:
-        total, done, shown = int(response.headers.get('Content-Length') or 0), 0, 0.0
-        while chunk := response.read(1 << 20):
-            output.write(chunk)
-            done += len(chunk)
-            if on_progress and time.monotonic() - shown > 3:
-                shown = time.monotonic()
-                on_progress(done, total)
+    path = Path(path)
+    part = path.with_name(path.name + '.part')
+    part.unlink(missing_ok=True)
+    for attempt in range(DOWNLOAD_ATTEMPTS):
+        offset = part.stat().st_size if part.exists() else 0
+        headers = {'User-Agent': 'arklores-kb-bot'}
+        if offset:
+            headers['Range'] = f'bytes={offset}-'
+        request = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=300) as response:
+                status = getattr(response, 'status', 200)
+                resumed = bool(offset and status == 206)
+                content_length = int(response.headers.get('Content-Length') or 0)
+                if resumed:
+                    done = offset
+                    total = offset + content_length if content_length else 0
+                else:
+                    done = 0
+                    total = content_length
+                shown = 0.0
+                with open(part, 'ab' if resumed else 'wb') as output:
+                    while chunk := response.read(1 << 20):
+                        output.write(chunk)
+                        done += len(chunk)
+                        if on_progress and time.monotonic() - shown > 3:
+                            shown = time.monotonic()
+                            on_progress(done, total)
+                if total and done < total:
+                    raise OSError(f'Truncated download: {done} < {total}')
+            part.replace(path)
+            break
+        except urllib.error.HTTPError as error:
+            if error.code == 416 and offset:
+                part.unlink(missing_ok=True)
+                continue
+            if 400 <= error.code < 500 and error.code not in (408, 429):
+                part.unlink(missing_ok=True)
+                raise
+            if attempt == DOWNLOAD_ATTEMPTS - 1:
+                part.unlink(missing_ok=True)
+                raise
+            print(f'download retry ({attempt + 1}/{DOWNLOAD_ATTEMPTS}): {path.name}: {error}', flush=True)
+            time.sleep(DOWNLOAD_BACKOFF[min(attempt, len(DOWNLOAD_BACKOFF) - 1)])
+        except (OSError, urllib.error.URLError, http.client.HTTPException) as error:
+            if attempt == DOWNLOAD_ATTEMPTS - 1:
+                part.unlink(missing_ok=True)
+                raise
+            print(f'download retry ({attempt + 1}/{DOWNLOAD_ATTEMPTS}): {path.name}: {error}', flush=True)
+            time.sleep(DOWNLOAD_BACKOFF[min(attempt, len(DOWNLOAD_BACKOFF) - 1)])
     if sha and sha256_of(path) != sha:
-        raise RuntimeError(f'{Path(path).name} 的 SHA-256 与渠道文件不一致')
+        path.unlink(missing_ok=True)
+        raise RuntimeError(f'{path.name} 的 SHA-256 与渠道文件不一致')
 
 
 def upstream_head():
     output = subprocess.run(['git', 'ls-remote', UPSTREAM, 'refs/heads/master'], capture_output=True, text=True, timeout=120, check=True).stdout
     return output.split()[0]
+
+
+def url_etag(url):
+    request = urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'arklores-kb-bot'})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.headers.get('ETag') or response.headers.get('Last-Modified') or ''
 
 
 def commit_date_of(sha, token, api=UPSTREAM_API):
@@ -422,7 +516,7 @@ class Bot:
 
     def stage(self, name, detail=''):
         print(f'[{iso(now())}] {name} {detail}', flush=True)
-        self.show(stage=name, detail=detail, progress=None)
+        self.show(stage=name, stage_at=iso(now()), detail=detail, progress=None)
         if self.run_record is not None:
             self.run_record['stages'].append({'name': name, 'at': iso(now())})
 
@@ -441,15 +535,31 @@ class Bot:
             print(line, flush=True)
             tail = (tail + [line])[-12:]
             if line.strip():
-                self.show(force=False, detail=line.strip()[:200])
+                text = line.strip()[:200]
+                progress = self._parse_tool_progress(text)
+                if progress is not None:
+                    self.show(force=False, detail=text, progress=progress)
+                else:
+                    self.show(force=False, detail=text)
         process.wait()
         return process.returncode, tail
+
+    @staticmethod
+    def _parse_tool_progress(text):
+        for prefix, label in (('groups=', '立绘组'), ('art=', '剧情图')):
+            if prefix in text:
+                part = text.split(prefix, 1)[1].split()[0]
+                if '/' in part:
+                    done_s, total_s = part.split('/', 1)
+                    if done_s.isdigit() and total_s.isdigit() and int(total_s) > 0:
+                        return {'done': int(done_s), 'total': int(total_s), 'unit': 'count', 'label': label}
+        return None
 
     def finish(self, outcome, summary, **fields):
         if self.run_record is not None:
             self.run_record.update(outcome=outcome, summary=summary, finished_at=iso(now()), **fields)
             self.status['runs'] = [self.run_record] + self.status['runs'][:RUNS_KEPT - 1]
-        self.show(running=False, stage=None, detail=None, progress=None, last_check_at=iso(now()), last_outcome=outcome, last_summary=summary)
+        self.show(running=False, stage=None, stage_at=None, run_started_at=None, detail=None, progress=None, last_check_at=iso(now()), last_outcome=outcome, last_summary=summary)
 
     def main(self):
         self.show(running=True, stage='检查上游', detail='', progress=None, dry_run=self.dry_run)
@@ -620,15 +730,19 @@ class Bot:
         new_gz = new_dir / EF_GZ
         with open(new_db, 'rb') as source, gzip.open(new_gz, 'wb', compresslevel=9) as output:
             shutil.copyfileobj(source, output, 1 << 20)
-        meta = {'sha256': sha256_of(new_gz), 'data_commit': heads['data_commit'], 'data_date': commit_date, 'trees_commit': heads['trees_commit'],
+        meta = {'sha256': sha256_of(new_gz), 'size': new_gz.stat().st_size, 'data_commit': heads['data_commit'], 'data_date': commit_date, 'trees_commit': heads['trees_commit'],
                 'published_at': iso(now())}
+        patch_name, patch_path, patches = self.build_sqlite_patch(channel, EF_KEY, base_db, new_db, meta['sha256'], meta['size'], 'gamedata')
+        if patches is not None:
+            meta['patches'] = patches
         if self.dry_run:
             return self.finish('dry_run', f'试跑完成，未上传终末地知识库 {new_gz.stat().st_size} 字节（数据 {version[:7]}）')
         self.backup_files(channel, [(base_gz, EF_GZ)])
         fresh = next_channel(channel, ef=meta)
         for key in ('ake_version', 'game_version'):  # the first asset's, from AKEDatabase
             fresh[EF_KEY].pop(key, None)
-        self.publish_endfield(new_gz, fresh, commit)
+        extra = {patch_name: patch_path} if patch_name and patch_path else None
+        self.publish_endfield(new_gz, fresh, commit, extra_files=extra)
         self.state.pop('ef_failure', None)
         self.state.pop('ef_building', None)
         self.state.pop('ef_held', None)
@@ -651,17 +765,21 @@ class Bot:
                 if other['name'].endswith('-' + kind) and other['id'] != asset['id']:
                     hub.call('DELETE', f"{hub.api}/releases/assets/{other['id']}")
 
-    def publish_endfield(self, path, channel, version):
+    def publish_endfield(self, path, channel, version, extra_files=None):
         hub = GitHub(REPO, self.token)
         release = hub.release(TAG)
         self.stage('上传', EF_GZ)
         fresh = {EF_GZ: hub.upload(release['id'], path, EF_GZ + '.new')}
+        for name, extra_path in (extra_files or {}).items():
+            self.stage('上传补丁', name)
+            fresh[name] = hub.upload(release['id'], extra_path, name + '.new')
         channel_file = self.work / CHANNEL
         write_json(channel_file, channel)
         fresh[CHANNEL] = hub.upload(release['id'], channel_file, CHANNEL + '.new')
         self.stage('替换')
         for name, asset in fresh.items():
             hub.replace(release['id'], asset, name)
+        self.prune_old_patches(hub, release['id'], channel)
         sha = channel[EF_KEY]['sha256']
         body = re.sub(rf'(\| `{re.escape(EF_GZ)}` \|.*\| `)[0-9a-f]{{64}}(` \|)', lambda m: m.group(1) + sha + m.group(2), release['body'], count=1)
         note = f"{now().strftime('%Y-%m-%d')} 终末地知识库自动更新到数据仓库的 `{version[:7]}`；"
@@ -730,27 +848,35 @@ class Bot:
             shutil.rmtree(self.work / name, ignore_errors=True)
         base_db.unlink()
         meta = {'sha256': sha256_of(out), 'size': out.stat().st_size, 'kb_commit': kb.get('commit'), 'follows': standard['sha256']}
+        patch_name, patch_path, patches = self.build_sqlite_patch(channel, HD_KEY, previous, out, meta['sha256'], meta['size'], 'story_art')
+        if patches is not None:
+            meta['patches'] = patches
         if self.dry_run:
             return self.finish('dry_run', f'试跑完成，未上传高清美术包 {meta["size"]} 字节')
         self.backup(channel, None, None, previous)
-        self.publish_hd(out, next_channel(channel, hd=meta))
+        extra = {patch_name: patch_path} if patch_name and patch_path else None
+        self.publish_hd(out, next_channel(channel, hd=meta), extra_files=extra)
         self.state.pop('hd_building', None)
         self.state.pop('hd_failure', None)
         self.save_state()
         self.show(hd={'state': 'published', 'sha256': meta['sha256'], 'size': meta['size'], 'at': iso(now())})
         self.finish('published', '已发布新的高清剧情美术包')
 
-    def publish_hd(self, path, channel):
+    def publish_hd(self, path, channel, extra_files=None):
         hub = GitHub(REPO, self.token)
         release = hub.release(TAG)
         self.stage('上传', PACK_HD)
         fresh = {PACK_HD: hub.upload(release['id'], path, PACK_HD + '.new')}
+        for name, extra_path in (extra_files or {}).items():
+            self.stage('上传补丁', name)
+            fresh[name] = hub.upload(release['id'], extra_path, name + '.new')
         channel_file = self.work / CHANNEL
         write_json(channel_file, channel)
         fresh[CHANNEL] = hub.upload(release['id'], channel_file, CHANNEL + '.new')
         self.stage('替换')
         for name, asset in fresh.items():
             hub.replace(release['id'], asset, name)
+        self.prune_old_patches(hub, release['id'], channel)
         body = re.sub(rf'(\| `{re.escape(PACK_HD)}` \|.*\| `)[0-9a-f]{{64}}(` \|)',
                       lambda m: m.group(1) + channel[HD_KEY]['sha256'] + m.group(2), release['body'], count=1)
         if body != release['body']:
@@ -789,6 +915,7 @@ class Bot:
 
     def begin(self, commit, kind):
         self.run_record = {'started_at': iso(now()), 'commit': commit, 'kind': kind, 'stages': []}
+        self.show(run_started_at=self.run_record['started_at'])
         self.state['building'] = commit
         self.save_state()
 
@@ -826,6 +953,7 @@ class Bot:
         # New stories may be what the timeline's sources name: the page is
         # written in again. A failure keeps the timeline the database had.
         timeline = self.add_timeline(new_db)
+        covers = self.sync_covers(new_db)
 
         self.stage('检查结果')
         tables = changed_tables(base_db, new_db)
@@ -858,12 +986,24 @@ class Bot:
             return self.finish('dry_run', summary, **changes)
 
         files = {KB_GZ: new_gz, KB_MANIFEST: new_manifest}
-        if pack_path:
-            files[PACK] = pack_path
-        update = {'sha256': sha256_of(new_gz), 'commit': head, 'commit_date': date}
+        update = {'sha256': sha256_of(new_gz), 'size': new_gz.stat().st_size, 'commit': head, 'commit_date': date}
+        update['story_covers'] = covers
         if timeline:
             update['timeline_revision'] = timeline
-        pack_update = pack_meta if pack_path else None
+        kb_patch_name, kb_patch_path, kb_patches = self.build_sqlite_patch(channel, 'arknights', base_db, new_db, update['sha256'], update['size'], 'gamedata')
+        if kb_patches is not None:
+            update['patches'] = kb_patches
+        if kb_patch_name and kb_patch_path:
+            files[kb_patch_name] = kb_patch_path
+        pack_update = dict(pack_meta) if pack_path else None
+        if pack_path and pack_update is not None:
+            files[PACK] = pack_path
+            prev_pack = self.work / 'previous' / PACK
+            p_name, p_path, p_patches = self.build_sqlite_patch(channel, 'arknights_story_art', prev_pack, pack_path, pack_update['sha256'], pack_update['size'], 'story_art')
+            if p_patches is not None:
+                pack_update['patches'] = p_patches
+            if p_name and p_path:
+                files[p_name] = p_path
         self.backup(channel, base_gz, self.work / 'previous' / PACK if pack_path else None)
         self.publish(files, next_channel(channel, update, pack_update), head, date, update['sha256'], pack_update and pack_update['sha256'])
         self.state.pop('failure', None)
@@ -899,29 +1039,42 @@ class Bot:
         self.show(timeline={'state': 'written', 'revision': revision, 'at': iso(now())})
         return revision
 
-    def sync_timeline(self, channel):
+    def sync_covers(self, path):
+        self.stage('同步故事封面')
+        try:
+            import story_covers
+            result = story_covers.sync(path, self.bin / 'story_covers', prts_get)
+            self.show(story_covers={**result, 'at': iso(now())})
+            return result
+        except Exception as error:
+            self.show(story_covers={'why': self.redact(error), 'at': iso(now())})
+            return {'added': 0, 'pending': 1}
+
+    def sync_timeline(self, channel, covers_only=False):
         """Once a day, when nothing else is to be done: a new revision of the
         timeline page goes into the published knowledge base, whose game data
         stays as it is. True when this took the run."""
         kb = channel['arknights']
         checked = parse_time(self.state.get('timeline_checked_at'))
-        if checked and now() - checked < TIMELINE_CHECK and not self.force:
+        need_covers = covers_only or bool(kb.get('story_covers', {}).get('pending'))
+        if not covers_only and checked and now() - checked < TIMELINE_CHECK and not self.force:
             return False
         try:
-            revision = timeline_revision()
+            revision = kb.get('timeline_revision') if covers_only else timeline_revision()
         except Exception as error:
             self.show(timeline={'state': 'failed', 'why': self.redact(error), 'at': iso(now())})
             return False
         self.state['timeline_checked_at'] = iso(now())
         self.save_state()
-        if revision == kb.get('timeline_revision'):
+        same = revision == kb.get('timeline_revision')
+        if same and not need_covers:
             self.show(timeline={'state': 'current', 'revision': revision, 'at': iso(now())})
             return False
         failure = self.state.get('timeline_failure') or {}
-        if failure.get('revision') == revision and failure.get('count', 0) >= MAX_FAILURES and not self.force:
+        if not covers_only and failure.get('revision') == revision and failure.get('count', 0) >= MAX_FAILURES and not self.force:
             return False
 
-        self.begin(kb.get('commit'), 'timeline')
+        self.begin(kb.get('commit'), 'covers' if same else 'timeline')
         try:
             self.fresh_work()
             base_gz = self.work / 'base' / KB_GZ
@@ -931,10 +1084,18 @@ class Bot:
             new_db = new_dir / KB_DB
             self.stage('下载已发布的知识库', f'泰拉年表 {kb.get("timeline_revision") or "无"} → {revision}')
             download(kb['url'], base_gz, kb['sha256'], self.progress)
-            with gzip.open(base_gz, 'rb') as source, open(new_db, 'wb') as output:
+            base_db = self.work / 'base' / KB_DB
+            with gzip.open(base_gz, 'rb') as source, open(base_db, 'wb') as output:
                 shutil.copyfileobj(source, output, 1 << 20)
-            written = self.add_timeline(new_db)
-            if not written:
+            shutil.copy2(base_db, new_db)
+            covers = self.sync_covers(new_db)
+            if same and not covers['added']:
+                self.state.pop('building', None)
+                self.save_state()
+                self.finish('idle', '没有新增故事封面')
+                return True
+            written = revision if same else self.add_timeline(new_db)
+            if not same and not written:
                 raise RuntimeError(self.status.get('timeline', {}).get('why') or '没能写入泰拉年表')
             self.stage('压缩与校验')
             code, tail = self.tool([self.bin / 'finalize_gamedata_assets', f'--output={new_dir}'], cwd=self.work)
@@ -944,9 +1105,17 @@ class Bot:
             if self.dry_run:
                 self.finish('dry_run', f'试跑完成，未上传：泰拉年表 {written}，新库 {new_gz.stat().st_size} 字节')
                 return True
-            update = {'sha256': sha256_of(new_gz), 'timeline_revision': written}
+            update = {'sha256': sha256_of(new_gz), 'size': new_gz.stat().st_size, 'timeline_revision': written, 'story_covers': covers}
+            files = {KB_GZ: new_gz, KB_MANIFEST: new_manifest}
+            p_name, p_path, p_patches = self.build_sqlite_patch(channel, 'arknights', base_db, new_db, update['sha256'], update['size'], 'gamedata')
+            if same and not (p_name and p_path):
+                raise RuntimeError('封面增量补丁未生成，保留线上版本')
+            if p_patches is not None:
+                update['patches'] = p_patches
+            if p_name and p_path:
+                files[p_name] = p_path
             self.backup(channel, base_gz, None)
-            self.publish({KB_GZ: new_gz, KB_MANIFEST: new_manifest}, next_channel(channel, update),
+            self.publish(files, next_channel(channel, update),
                          kb.get('commit'), kb.get('commit_date') or '', update['sha256'], None)
         except Exception as error:
             message = self.redact(error)
@@ -961,7 +1130,7 @@ class Bot:
         self.state.pop('building', None)
         self.save_state()
         self.show(published={**self.status.get('published', {}), 'sha256': update['sha256'], 'published_at': iso(now())})
-        self.finish('published', f'已发布新的泰拉年表（版本 {written}）')
+        self.finish('published', f"已补充 {covers['added']} 张故事封面" if same else f'已发布新的泰拉年表（版本 {written}）')
         return True
 
     def no_content(self, head, changes):
@@ -1022,8 +1191,16 @@ class Bot:
         if self.dry_run:
             self.finish('dry_run', f'试跑完成，未上传美术包 {path.stat().st_size} 字节')
             return True
-        self.backup(channel, None, self.work / 'previous' / PACK)
-        self.publish({PACK: path}, next_channel(channel, None, meta), kb.get('commit'), kb.get('commit_date') or '', None, meta['sha256'])
+        pack_update = dict(meta)
+        files = {PACK: path}
+        prev_pack = self.work / 'previous' / PACK
+        p_name, p_path, p_patches = self.build_sqlite_patch(channel, 'arknights_story_art', prev_pack, path, pack_update['sha256'], pack_update['size'], 'story_art')
+        if p_patches is not None:
+            pack_update['patches'] = p_patches
+        if p_name and p_path:
+            files[p_name] = p_path
+        self.backup(channel, None, prev_pack)
+        self.publish(files, next_channel(channel, None, pack_update), kb.get('commit'), kb.get('commit_date') or '', None, pack_update['sha256'])
         self.state.pop('building', None)
         self.save_state()
         self.finish('published', '已发布新的剧情美术包')
@@ -1051,6 +1228,65 @@ class Bot:
                 if other['name'].endswith('-' + kind) and other['id'] != asset['id']:
                     hub.call('DELETE', f"{hub.api}/releases/assets/{other['id']}")
 
+    def build_sqlite_patch(self, channel, asset_key, old_db, new_db, new_sha, new_size, kind):
+        """Builds an incremental .patch.db.gz between [old_db] and [new_db].
+        Returns (asset_name, patch_path, updated_patches_list), or (None, None, None)
+        when patching is skipped or fails (full download remains untouched)."""
+        current = channel.get(asset_key) or {}
+        from_sha = (current.get('sha256') or '').strip().lower()
+        to_sha = (new_sha or '').strip().lower()
+        if not from_sha or not to_sha or from_sha == to_sha:
+            return None, None, None
+        if not old_db or not new_db or not Path(old_db).exists() or not Path(new_db).exists():
+            return None, None, None
+        script = self.bin / 'build_sqlite_patch.py'
+        if not script.exists():
+            fallback = Path(__file__).resolve().parent.parent / 'build_sqlite_patch.py'
+            if fallback.exists():
+                script = fallback
+            else:
+                return None, None, None
+        name = patch_asset_name(asset_key, from_sha, to_sha)
+        out_path = self.work / 'patches' / name
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        self.stage('生成增量补丁', name)
+        try:
+            code, tail = self.tool([
+                sys.executable, script,
+                f'--old={old_db}', f'--new={new_db}', f'--out={out_path}',
+                f'--from-sha={from_sha}', f'--to-sha={to_sha}', f'--kind={kind}',
+            ], cwd=self.work)
+            if code != 0 or not out_path.exists():
+                print(f'patch skipped for {asset_key}: exit={code} {" / ".join(tail[-2:])}', file=sys.stderr, flush=True)
+                return None, None, None
+            size = out_path.stat().st_size
+            if new_size and size >= int(new_size * PATCH_MAX_RATIO):
+                out_path.unlink(missing_ok=True)
+                return None, None, []
+            entry = {
+                'from_sha': from_sha,
+                'to_sha': to_sha,
+                'url': patch_asset_url(name),
+                'sha256': sha256_of(out_path),
+                'size': size,
+            }
+            return name, out_path, merge_patches(current.get('patches'), entry)
+        except Exception as error:
+            print(f'patch skipped for {asset_key}: {self.redact(error)}', file=sys.stderr, flush=True)
+            out_path.unlink(missing_ok=True)
+            return None, None, None
+
+    def prune_old_patches(self, hub, release_id, channel):
+        """Removes patch-*.db.gz release assets no longer referenced by channel.json."""
+        keep = active_patch_names(channel)
+        try:
+            for asset in hub.assets(release_id):
+                name = asset.get('name') or ''
+                if name.startswith('patch-') and name.endswith('.db.gz') and name not in keep:
+                    hub.call('DELETE', f"{hub.api}/releases/assets/{asset['id']}")
+        except Exception as error:
+            print(f'prune_old_patches warning: {self.redact(error)}', file=sys.stderr, flush=True)
+
     def publish(self, files, channel, commit, commit_date, kb_sha, pack_sha):
         hub = GitHub(REPO, self.token)
         release = hub.release(TAG)
@@ -1066,6 +1302,7 @@ class Bot:
         self.stage('替换')
         for name, asset in fresh.items():
             hub.replace(release['id'], asset, name)
+        self.prune_old_patches(hub, release['id'], channel)
         hub.json('PATCH', f"{hub.api}/releases/{release['id']}", {'body': release_body(release['body'], now().strftime('%Y-%m-%d'), commit, commit_date, kb_sha, pack_sha)})
 
         self.stage('核对公开地址')
@@ -1096,16 +1333,11 @@ def asset_key(kind):
     return {KB_GZ: 'arknights', PACK: 'arknights_story_art', PACK_HD: HD_KEY, EF_GZ: EF_KEY}[kind]
 
 
-def url_etag(url):
-    request = urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'arklores-kb-bot'})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return response.headers.get('ETag') or response.headers.get('Last-Modified') or ''
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--root', default='/srv/arklores-bot')
     parser.add_argument('--dry-run', action='store_true', help='build and check, upload nothing')
+    parser.add_argument('--covers-only', action='store_true', help='only backfill archive posters')
     parser.add_argument('--force', action='store_true', help='do not wait for quiet, try a held commit again')
     args = parser.parse_args()
     # systemd gives no locale, and the stage names are Chinese.
@@ -1119,7 +1351,14 @@ def main():
         except OSError:
             print('another run is in progress', flush=True)
             return 0
-        return Bot(root, args.dry_run, args.force).main()
+        bot = Bot(root, args.dry_run, args.force)
+        if args.covers_only:
+            try:
+                bot.sync_timeline(fetch_channel(), covers_only=True)
+                return 1 if bot.state.get('timeline_failure') else 0
+            finally:
+                shutil.rmtree(bot.work, ignore_errors=True)
+        return bot.main()
 
 
 if __name__ == '__main__':

@@ -1040,12 +1040,6 @@ abstract class AppLocalizations {
   /// **'Story collections'**
   String get shelfMiniStory;
 
-  /// No description provided for @shelfBranchline.
-  ///
-  /// In en, this message translates to:
-  /// **'Interludes'**
-  String get shelfBranchline;
-
   /// No description provided for @shelfMemory.
   ///
   /// In en, this message translates to:
@@ -2846,6 +2840,78 @@ abstract class AppLocalizations {
   /// **'Length'**
   String get librarySortWords;
 
+  /// No description provided for @librarySortStoryline.
+  ///
+  /// In en, this message translates to:
+  /// **'Storyline'**
+  String get librarySortStoryline;
+
+  /// No description provided for @storylineOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other Stories'**
+  String get storylineOther;
+
+  /// No description provided for @storylinePrequel.
+  ///
+  /// In en, this message translates to:
+  /// **'Prequel'**
+  String get storylinePrequel;
+
+  /// No description provided for @storylineSequel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sequel'**
+  String get storylineSequel;
+
+  /// No description provided for @storylineContinuousHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Chronological story arc'**
+  String get storylineContinuousHint;
+
+  /// No description provided for @storylineDiscreteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Standalone themed stories'**
+  String get storylineDiscreteHint;
+
+  /// No description provided for @storyArchivesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Story Archives'**
+  String get storyArchivesTitle;
+
+  /// No description provided for @storyArchivesMovement.
+  ///
+  /// In en, this message translates to:
+  /// **'Movements'**
+  String get storyArchivesMovement;
+
+  /// No description provided for @storyArchivesMovementDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} storylines across Main, SideStory & Mini-Stories'**
+  String storyArchivesMovementDesc(int n);
+
+  /// No description provided for @storyArchivesCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Categories'**
+  String get storyArchivesCategories;
+
+  /// No description provided for @storyArchivesCategoriesDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Main Theme · SideStory · Mini-Stories'**
+  String get storyArchivesCategoriesDesc;
+
+  /// No description provided for @storyArchivesAllTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'All Stories'**
+  String get storyArchivesAllTitle;
+
   /// No description provided for @collectionArtSpoilerTitle.
   ///
   /// In en, this message translates to:
@@ -2863,6 +2929,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Continue'**
   String get collectionArtSpoilerGo;
+
+  /// No description provided for @portraitSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Set {n}'**
+  String portraitSet(int n);
+
+  /// No description provided for @portraitTotalLines.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} lines total'**
+  String portraitTotalLines(int n);
+
+  /// No description provided for @portraitUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'{stories} stories · {lines} lines'**
+  String portraitUsage(int stories, int lines);
 
   /// No description provided for @portraitOutfit.
   ///
@@ -3073,6 +3157,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A removed site'**
   String get bookmarksOtherSite;
+
+  /// No description provided for @graphDefaultMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Default graph view'**
+  String get graphDefaultMode;
+
+  /// No description provided for @graphLandscape.
+  ///
+  /// In en, this message translates to:
+  /// **'Landscape graph'**
+  String get graphLandscape;
+
+  /// No description provided for @graphPortrait.
+  ///
+  /// In en, this message translates to:
+  /// **'Portrait list'**
+  String get graphPortrait;
 
   /// No description provided for @settingsAppearance.
   ///
@@ -3403,6 +3505,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A new story art pack is available ({size}).'**
   String storyArtPackUpdateAvailable(String size);
+
+  /// No description provided for @storyArtPackIncrementalUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'A new story art pack is available (incremental {size}).'**
+  String storyArtPackIncrementalUpdate(String size);
 
   /// No description provided for @storyArtVariantStandard.
   ///
@@ -3847,6 +3955,234 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{portraits} portrait sets · {backgrounds} backgrounds · {cgs} CGs'**
   String artGalleryCounts(int portraits, int backgrounds, int cgs);
+
+  /// No description provided for @appBackAgainToExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Press back again to exit ArkLores'**
+  String get appBackAgainToExit;
+
+  /// No description provided for @portraitScopeStory.
+  ///
+  /// In en, this message translates to:
+  /// **'In this story'**
+  String get portraitScopeStory;
+
+  /// No description provided for @portraitScopeCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'In this collection'**
+  String get portraitScopeCollection;
+
+  /// No description provided for @portraitScopeCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} sets here'**
+  String portraitScopeCount(int count);
+
+  /// No description provided for @bookmarkAuthor.
+  ///
+  /// In en, this message translates to:
+  /// **'Note by {name}'**
+  String bookmarkAuthor(String name);
+
+  /// No description provided for @excerptEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Long-press text to add a bookmark.'**
+  String get excerptEmpty;
+
+  /// No description provided for @bookmarksStoryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No bookmarks in this story. Long-press any line to add one.'**
+  String get bookmarksStoryEmpty;
+
+  /// No description provided for @bookmarksInStory.
+  ///
+  /// In en, this message translates to:
+  /// **'Story bookmarks'**
+  String get bookmarksInStory;
+
+  /// No description provided for @bookmarksInStoryCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Story bookmarks ({count})'**
+  String bookmarksInStoryCount(int count);
+
+  /// No description provided for @bookmarkAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmark'**
+  String get bookmarkAdd;
+
+  /// No description provided for @bookmarkRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove bookmark'**
+  String get bookmarkRemove;
+
+  /// No description provided for @bookmarkAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmarked'**
+  String get bookmarkAdded;
+
+  /// No description provided for @bookmarkRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmark removed'**
+  String get bookmarkRemoved;
+
+  /// No description provided for @bookmarkUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get bookmarkUndo;
+
+  /// No description provided for @bookmarkAddNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Add note'**
+  String get bookmarkAddNote;
+
+  /// No description provided for @bookmarkEditNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit note'**
+  String get bookmarkEditNote;
+
+  /// No description provided for @bookmarkNoteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a thought or lore note (optional)'**
+  String get bookmarkNoteHint;
+
+  /// No description provided for @bookmarkNoteSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Note saved'**
+  String get bookmarkNoteSaved;
+
+  /// No description provided for @bookmarkCopyLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy line'**
+  String get bookmarkCopyLine;
+
+  /// No description provided for @bookmarkCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get bookmarkCopied;
+
+  /// No description provided for @bookmarkFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Folders'**
+  String get bookmarkFolders;
+
+  /// No description provided for @bookmarkNewFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'New folder'**
+  String get bookmarkNewFolder;
+
+  /// No description provided for @bookmarkFolderName.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder name'**
+  String get bookmarkFolderName;
+
+  /// No description provided for @bookmarkRenameFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename folder'**
+  String get bookmarkRenameFolder;
+
+  /// No description provided for @bookmarkNoFolderNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave unchecked to keep in All only'**
+  String get bookmarkNoFolderNeeded;
+
+  /// No description provided for @bookmarkSourceChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The source changed. Showing your saved excerpt.'**
+  String get bookmarkSourceChanged;
+
+  /// No description provided for @bookmarkDeleteFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete folder'**
+  String get bookmarkDeleteFolder;
+
+  /// No description provided for @bookmarkDeleteFolderConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this folder? All bookmarks will be kept.'**
+  String get bookmarkDeleteFolderConfirm;
+
+  /// No description provided for @bookmarkVoices.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice lines'**
+  String get bookmarkVoices;
+
+  /// No description provided for @bookmarkOtherStories.
+  ///
+  /// In en, this message translates to:
+  /// **'Other stories'**
+  String get bookmarkOtherStories;
+
+  /// No description provided for @bookmarkOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other sources'**
+  String get bookmarkOther;
+
+  /// No description provided for @bookmarkLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get bookmarkLoadMore;
+
+  /// No description provided for @bookmarkSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search bookmarks, notes, or titles'**
+  String get bookmarkSearchHint;
+
+  /// No description provided for @bookmarkClearAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get bookmarkClearAll;
+
+  /// No description provided for @bookmarkClearConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all {count} bookmarks?'**
+  String bookmarkClearConfirm(int count);
+
+  /// No description provided for @bookmarkExportMaterial.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to My Materials'**
+  String get bookmarkExportMaterial;
+
+  /// No description provided for @bookmarkExported.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to My Materials'**
+  String get bookmarkExported;
+
+  /// No description provided for @bookmarkCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} bookmarks'**
+  String bookmarkCount(int count);
 }
 
 class _AppLocalizationsDelegate

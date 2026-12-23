@@ -275,6 +275,12 @@ class SettingsService {
 
   /// Whether the library's story art gallery opens its groups folded
   /// (default on; the reader and a collection's art page never fold).
+  Future<bool> loadGraphLandscape(GraphPage page) async =>
+      await _storage.read(key: 'graph_landscape_${page.name}') != 'false';
+
+  Future<void> saveGraphLandscape(GraphPage page, bool landscape) =>
+      _storage.write(key: 'graph_landscape_${page.name}', value: '$landscape');
+
   Future<bool> loadStoryArtFolded() async =>
       await _storage.read(key: _keyStoryArtFolded) != 'false';
 
@@ -574,3 +580,5 @@ class SettingsService {
     return value;
   }
 }
+
+enum GraphPage { timeline, storylines }

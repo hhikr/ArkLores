@@ -131,7 +131,8 @@ if ($Build -and -not $KbOnly -and -not $Apk) {
     $ErrorActionPreference = 'Continue'
     $extra = @(if ($BuildNumber) { "--build-number=$BuildNumber" }) + @(if ($TraceWidgets) { '--dart-define=ARKLORES_TRACE_WIDGETS=true' })
     $mode = if ($FrameLog) { 'profile' } else { 'release' }
-    & flutter build apk "--$mode" @extra "--dart-define=ARKLORES_GAMEDATA_DB_URL=$url" "--dart-define=ARKLORES_GAMEDATA_DB_SHA256=$sha" "--dart-define=ARKLORES_GAMEDATA_DB_COMMIT=$commit" "--dart-define=ARKLORES_GAMEDATA_DB_COMMIT_DATE=$commitDate" "--dart-define=ARKLORES_ENDFIELD_DB_URL=$efUrl" "--dart-define=ARKLORES_ENDFIELD_DB_SHA256=$efSha" "--dart-define=ARKLORES_GAMEDATA_CHANNEL_URL=$channel" "--dart-define=ARKLORES_PHONE_BRIDGE=$(if ($Bridge) { 'true' } else { 'false' })"
+    # Phones only: 32/64-bit ARM (matches .github/workflows/android-release.yml).
+    & flutter build apk "--$mode" --target-platform android-arm,android-arm64 @extra "--dart-define=ARKLORES_GAMEDATA_DB_URL=$url" "--dart-define=ARKLORES_GAMEDATA_DB_SHA256=$sha" "--dart-define=ARKLORES_GAMEDATA_DB_COMMIT=$commit" "--dart-define=ARKLORES_GAMEDATA_DB_COMMIT_DATE=$commitDate" "--dart-define=ARKLORES_ENDFIELD_DB_URL=$efUrl" "--dart-define=ARKLORES_ENDFIELD_DB_SHA256=$efSha" "--dart-define=ARKLORES_GAMEDATA_CHANNEL_URL=$channel" "--dart-define=ARKLORES_PHONE_BRIDGE=$(if ($Bridge) { 'true' } else { 'false' })"
     if ($LASTEXITCODE -ne 0) { throw 'flutter build failed' }
     New-Item -ItemType Directory -Force build\local_release | Out-Null
     $built = "build\app\outputs\flutter-apk\app-$mode.apk"

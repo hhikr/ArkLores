@@ -433,17 +433,16 @@ class EntryImporter {
   };
 
   /// The shelf of an activity: the game's own displayType first (the
-  /// activity table), else what the story review lists it as. A big
-  /// SideStory, a mini story collection (故事集), an interlude, and the rest
-  /// (check-ins, battle modes, minor events) that carry little story.
+  /// activity table), else what the story review lists it as. Intermezzi
+  /// (`BRANCHLINE`) and SideStory (`SIDESTORY`) share the unified `sidestory`
+  /// shelf; story grouping and prequel/sequel links come from `storylines`.
   static String _activityKind(String displayType, String reviewType) {
     switch (displayType) {
       case 'SIDESTORY':
+      case 'BRANCHLINE':
         return 'sidestory';
       case 'MINISTORY':
         return 'ministory';
-      case 'BRANCHLINE':
-        return 'branchline';
     }
     return switch (reviewType) {
       'ACTIVITY' => 'sidestory',

@@ -59,7 +59,7 @@ bash tools/cloud/fetch_gamedata.sh
 
 它按线上的渠道文件（读不到时退回 `tools/release_gamedata.env`；服务器自动更新明日方舟库后 env 的 SHA 会落后）下载并校验 `gamedata-channel` 上的两个知识库：明日方舟解压到
 `build/gamedata_mobile/arklores_gamedata_zh.db`（live 测试的默认路径），终末地解压到 `build/endfield/arklores_endfield_zh.db`
-（双游戏的 live 测试用 `ARKLORES_ENDFIELD_DB` 指向它；不给时测试里只装了明日方舟）。终末地库只能在本机从游戏客户端重建，云端只能下载已发布的。
+（双游戏的 live 测试用 `ARKLORES_ENDFIELD_DB` 指向它；不给时测试里只装了明日方舟）。终末地库现由服务器从上游数据仓库自动重建发布，云端直接下载已发布资产即可（过场时间线细排与章节分组的补充文件仍来自本机客户端解包）。
 
 ## 3. 云端能做和不能做的
 

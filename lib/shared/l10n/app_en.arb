@@ -177,7 +177,6 @@
   "shelfActivity": "Other events",
   "shelfSideStory": "Side Story",
   "shelfMiniStory": "Story collections",
-  "shelfBranchline": "Interludes",
   "shelfMemory": "Operators",
   "shelfRoguelike": "Integrated Strategies",
   "shelfSandbox": "Sandbox",
@@ -533,9 +532,28 @@
   "@libraryWordCount": {"placeholders": {"n": {"type": "String"}}},
   "librarySortTime": "Time",
   "librarySortWords": "Length",
+  "librarySortStoryline": "Storyline",
+  "storylineOther": "Other Stories",
+  "storylinePrequel": "Prequel",
+  "storylineSequel": "Sequel",
+  "storylineContinuousHint": "Chronological story arc",
+  "storylineDiscreteHint": "Standalone themed stories",
+  "storyArchivesTitle": "Story Archives",
+  "storyArchivesMovement": "Movements",
+  "storyArchivesMovementDesc": "{n} storylines across Main, SideStory & Mini-Stories",
+  "@storyArchivesMovementDesc": {"placeholders": {"n": {"type": "int"}}},
+  "storyArchivesCategories": "Categories",
+  "storyArchivesCategoriesDesc": "Main Theme · SideStory · Mini-Stories",
+  "storyArchivesAllTitle": "All Stories",
   "collectionArtSpoilerTitle": "May contain spoilers",
   "collectionArtSpoilerBody": "These pictures come from the stories and may give away what you have not read yet.",
   "collectionArtSpoilerGo": "Continue",
+  "portraitSet": "Set {n}",
+  "@portraitSet": {"placeholders": {"n": {"type": "int"}}},
+  "portraitTotalLines": "{n} lines total",
+  "@portraitTotalLines": {"placeholders": {"n": {"type": "int"}}},
+  "portraitUsage": "{stories} stories · {lines} lines",
+  "@portraitUsage": {"placeholders": {"stories": {"type": "int"}, "lines": {"type": "int"}}},
   "portraitOutfit": "Outfit {n}",
   "@portraitOutfit": {"placeholders": {"n": {"type": "int"}}},
   "portraitThumbsExpand": "Show all thumbnails",
@@ -575,6 +593,9 @@
   "commonUndo": "Undo",
   "bookmarksDelete": "Remove",
   "bookmarksOtherSite": "A removed site",
+  "graphDefaultMode": "Default graph view",
+  "graphLandscape": "Landscape graph",
+  "graphPortrait": "Portrait list",
   "settingsAppearance": "Appearance",
   "settingsThemeSystemShort": "System",
   "settingsThemeSystem": "Light or dark, as the system is",
@@ -699,6 +720,14 @@
   },
   "storyArtPackUpdateAvailable": "A new story art pack is available ({size}).",
   "@storyArtPackUpdateAvailable": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "storyArtPackIncrementalUpdate": "A new story art pack is available (incremental {size}).",
+  "@storyArtPackIncrementalUpdate": {
     "placeholders": {
       "size": {
         "type": "String"
@@ -886,6 +915,66 @@
       "cgs": {
         "type": "int"
       }
+    }
+  },
+  "appBackAgainToExit": "Press back again to exit ArkLores",
+  "portraitScopeStory": "In this story",
+  "portraitScopeCollection": "In this collection",
+  "portraitScopeCount": "{count} sets here",
+  "@portraitScopeCount": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "bookmarksTitle": "Bookmarks",
+  "bookmarkAuthor": "Note by {name}",
+  "@bookmarkAuthor": {"placeholders":{"name":{"type":"String"}}},
+  "excerptEmpty": "Long-press text to add a bookmark.",
+  "bookmarksStoryEmpty": "No bookmarks in this story. Long-press any line to add one.",
+  "bookmarksInStory": "Story bookmarks",
+  "bookmarksInStoryCount": "Story bookmarks ({count})",
+  "@bookmarksInStoryCount": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "bookmarkAdd": "Bookmark",
+  "bookmarkRemove": "Remove bookmark",
+  "bookmarkAdded": "Bookmarked",
+  "bookmarkRemoved": "Bookmark removed",
+  "bookmarkUndo": "Undo",
+  "bookmarkAddNote": "Add note",
+  "bookmarkEditNote": "Edit note",
+  "bookmarkNoteHint": "Add a thought or lore note (optional)",
+  "bookmarkNoteSaved": "Note saved",
+  "bookmarkCopyLine": "Copy line",
+  "bookmarkCopied": "Copied",
+  "bookmarkFolders": "Folders",
+  "bookmarkNewFolder": "New folder",
+  "bookmarkFolderName": "Folder name",
+  "bookmarkRenameFolder": "Rename folder",
+  "bookmarkNoFolderNeeded": "Leave unchecked to keep in All only",
+  "bookmarkSourceChanged": "The source changed. Showing your saved excerpt.",
+  "bookmarkDeleteFolder": "Delete folder",
+  "bookmarkDeleteFolderConfirm": "Delete this folder? All bookmarks will be kept.",
+  "bookmarkVoices": "Voice lines",
+  "bookmarkOtherStories": "Other stories",
+  "bookmarkOther": "Other sources",
+  "bookmarkLoadMore": "Load more",
+  "bookmarkSearchHint": "Search bookmarks, notes, or titles",
+  "bookmarkClearAll": "Clear",
+  "bookmarkClearConfirm": "Clear all {count} bookmarks?",
+  "@bookmarkClearConfirm": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "bookmarkExportMaterial": "Save to My Materials",
+  "bookmarkExported": "Saved to My Materials",
+  "bookmarkCount": "{count} bookmarks",
+  "@bookmarkCount": {
+    "placeholders": {
+      "count": {"type": "int"}
     }
   }
 }

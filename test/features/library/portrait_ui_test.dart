@@ -253,6 +253,10 @@ void main() {
           portraitGroupProvider.overrideWith((ref, id) async => _group),
           portraitSpritesProvider.overrideWith((ref, id) async =>
               _sprites.isEmpty ? [_sprite, 'char_fixture#2\$2'] : _sprites,),
+          portraitOutfitUsageProvider.overrideWith((ref, key) async => {
+            1: (lines: 310, stories: 12),
+            2: (lines: 30, stories: 4),
+          },),
           portraitStoriesProvider.overrideWith((ref, key) async => _stories),
           highlightNamesProvider.overrideWith((ref) async => [_speaker]),
           spriteOfLineProvider.overrideWith(
@@ -637,6 +641,9 @@ void main() {
       find.byKey(const ValueKey('portrait-outfits-char_fixture')),
       findsOneWidget,
     );
+    expect(find.text('立绘组 1 · 服装 1'), findsOneWidget);
+    expect(find.text('立绘组 1 · 服装 2'), findsOneWidget);
+    expect(find.text('4 篇剧情 · 30 句台词'), findsOneWidget);
     // A portrait the speaker passes by folds under one row.
     expect(
       find.byKey(const ValueKey('portrait-outfits-avg_npc_passing')),

@@ -45,6 +45,12 @@ final portraitSpritesProvider = FutureProvider.family<List<String>, String>(
   (ref, id) async =>
       await _query(ref, (db) => portraitSprites(db, id)) ?? const [],
 );
+final portraitOutfitUsageProvider = FutureProvider.autoDispose.family<
+    Map<int, OutfitUsage>, ({String speaker, String groupId})>(
+  (ref, key) async => await _query(
+    ref, (db) => portraitOutfitUsage(db, key.speaker, key.groupId),
+  ) ?? const {},
+);
 final portraitStoriesProvider = FutureProvider.family<List<PortraitStory>,
     ({String speaker, String groupId})>(
   (ref, key) async =>
@@ -131,3 +137,45 @@ final highlightNamesProvider = FutureProvider<List<String>>((ref) async {
       if (!blocked.contains(name)) name,
   ];
 });
+
+/// Ambiguous generic speaker names derived from the portrait index.
+final ambiguousNamesProvider = FutureProvider<Set<String>>(
+  (ref) async => await _query(ref, ambiguousHighlightNames) ?? const {},
+);
+
+/// Underlined names for one story in the reader: drops ambiguous generic nouns
+/// unless that label actually speaks with a portrait in the story/collection.
+final storyHighlightNamesProvider = FutureProvider.family<List<String>,
+    ({String storyId, String? collectionId})>((ref, key) async {
+  final names = await ref.watch(highlightNamesProvider.future);
+  if (names.isEmpty) return const [];
+  final ambiguous = ref.watch(ambiguousNamesProvider).valueOrNull ?? const {};
+  if (ambiguous.isEmpty) return names;
+  final local = await _query(
+        ref,
+        (db) => localPortraitSpeakers(
+          db,
+          storyId: key.storyId,
+          collectionId: key.collectionId,
+        ),
+      ) ??
+      const <String>{};
+  return [
+    for (final name in names)
+      if (!ambiguous.contains(name) || local.contains(name)) name,
+  ];
+});
+
+/// Contextual portrait resolution for a speaker in a story or collection.
+final contextualPortraitProvider = FutureProvider.family<ContextualPortrait?,
+    ({String speaker, String? storyId, String? collectionId})>(
+  (ref, key) => _query<ContextualPortrait?>(
+    ref,
+    (db) => contextualSpeakerSprite(
+      db,
+      key.speaker,
+      storyId: key.storyId,
+      collectionId: key.collectionId,
+    ),
+  ),
+);

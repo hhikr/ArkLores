@@ -8,6 +8,7 @@ import 'package:sqflite/sqflite.dart' as sqflite;
 
 import 'gamedata_channel.dart';
 import 'resumable_download.dart';
+import 'sqlite_patch_applier.dart';
 import 'story_art_pack.dart';
 
 /// The two story-art packs (developer 2026-11-12): the user downloads either
@@ -57,6 +58,16 @@ class StoryArtPackStatus {
       installed &&
       asset != null &&
       installedSha?.toLowerCase() != asset!.sha256.toLowerCase();
+
+  /// Total size of an available incremental patch chain from the installed
+  /// pack to [asset], or null when a full download is required.
+  int? get incrementalPatchBytes {
+    if (!updateAvailable || asset == null) return null;
+    final chain = asset!.patchChainFrom(installedSha);
+    if (chain == null) return null;
+    final total = chain.fold<int>(0, (sum, p) => sum + p.size);
+    return total > 0 ? total : null;
+  }
 }
 
 class StoryArtPackInstaller {
@@ -187,6 +198,60 @@ class StoryArtPackInstaller {
     }
 
     checkCancelled();
+    // Try an incremental SQLite patch chain when updating an existing pack;
+    // any non-cancellation error falls back seamlessly to the full download.
+    if (await file.exists()) {
+      final marker = File('${file.path}.asset_sha256');
+      final installedSha =
+          await marker.exists() ? (await marker.readAsString()).trim() : null;
+      final chain = asset.patchChainFrom(installedSha);
+      if (chain != null) {
+        final patched = File('${file.path}.patching');
+        final patchDir = Directory('${file.path}.patches');
+        try {
+          await applySqlitePatchChain(
+            baseDbFile: file,
+            targetDbFile: patched,
+            chain: chain,
+            expectedKind: 'story_art',
+            workDir: patchDir,
+            client: client,
+            cancelToken: cancelToken,
+            onProgress: onProgress,
+            maxAttempts: maxAttempts,
+            retryDelay: retryDelay,
+            connectTimeout: connectTimeout,
+            stallTimeout: stallTimeout,
+          );
+          await _validatePackFile(patched);
+          checkCancelled();
+          await pack.close();
+          checkCancelled();
+          final backup = File('${file.path}.previous');
+          if (await file.exists()) await file.rename(backup.path);
+          try {
+            await patched.rename(file.path);
+          } catch (_) {
+            if (await backup.exists()) await backup.rename(file.path);
+            rethrow;
+          }
+          await File('${file.path}.asset_sha256')
+              .writeAsString(asset.sha256.toLowerCase(), flush: true);
+          if (await backup.exists()) await backup.delete();
+          if (await patchDir.exists()) {
+            await patchDir.delete(recursive: true);
+          }
+          await discard();
+          return;
+        } on GameDataDownloadCancelled {
+          rethrow;
+        } catch (_) {
+          if (await patched.exists()) await patched.delete();
+          // Fall back to full pack download.
+        }
+      }
+    }
+
     if (await part.exists() &&
         await key.exists() &&
         await key.readAsString() != asset.sha256) {
@@ -226,32 +291,11 @@ class StoryArtPackInstaller {
       await discard();
       throw StateError('Portrait pack checksum mismatch');
     }
-    sqflite.Database? db;
     try {
-      db = await sqflite.openDatabase(
-        part.path,
-        readOnly: true,
-        singleInstance: false,
-      );
-      final manifest = {
-        for (final row in await db.query('pack_manifest'))
-          row['key']: row['value'],
-      };
-      // Packs built before there were two have no variant: standard.
-      if (manifest['pack_version'] !=
-              '${StoryArtPackAsset.supportedPackVersion}' ||
-          (manifest['variant'] ?? StoryArtVariant.standard.name) !=
-              variant.name ||
-          (await db.query('portrait_images', limit: 1)).isEmpty) {
-        throw StateError('Invalid portrait pack');
-      }
+      await _validatePackFile(part);
     } catch (_) {
-      await db?.close();
-      db = null;
       await discard();
       rethrow;
-    } finally {
-      await db?.close();
     }
     checkCancelled();
     await pack.close();
@@ -268,6 +312,31 @@ class StoryArtPackInstaller {
     await File('${file.path}.asset_sha256').writeAsString(actual, flush: true);
     if (await backup.exists()) await backup.delete();
     await discard();
+  }
+
+  Future<void> _validatePackFile(File candidate) async {
+    sqflite.Database? db;
+    try {
+      db = await sqflite.openDatabase(
+        candidate.path,
+        readOnly: true,
+        singleInstance: false,
+      );
+      final manifest = {
+        for (final row in await db.query('pack_manifest'))
+          row['key']: row['value'],
+      };
+      // Packs built before there were two have no variant: standard.
+      if (manifest['pack_version'] !=
+              '${StoryArtPackAsset.supportedPackVersion}' ||
+          (manifest['variant'] ?? StoryArtVariant.standard.name) !=
+              variant.name ||
+          (await db.query('portrait_images', limit: 1)).isEmpty) {
+        throw StateError('Invalid portrait pack');
+      }
+    } finally {
+      await db?.close();
+    }
   }
 
   Future<void> delete(StoryArtPack pack) async {

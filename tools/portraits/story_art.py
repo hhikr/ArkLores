@@ -120,6 +120,6 @@ def add_art(db, old, old_signatures, kb, cache, source, encode, fetcher=None, wo
             counts[category + '_count'] += 1
             counts['solid_count'] += row[4]
             number += 1
-            if number % 50 == 0 or number == len(images): print(f'art={number}/{len(images)}', flush=True)
+            if number == 1 or number % 10 == 0 or number == len(images): print(f'art={number}/{len(images)}', flush=True)
             submit()
     return {key: counts[key] for key in ('art_count', 'background_count', 'illustration_count', 'item_count', 'solid_count', 'title_count', 'art_missing_count')}

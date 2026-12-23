@@ -46,6 +46,7 @@ class NameLinkedText extends StatefulWidget {
     required this.underline,
     required this.onName,
     required this.onHold,
+    this.onHoldText,
   });
 
   final String text;
@@ -53,7 +54,8 @@ class NameLinkedText extends StatefulWidget {
   final TextStyle style;
   final Color underline;
   final void Function(String name, Rect anchor) onName;
-  final void Function(String name, Rect anchor) onHold;
+  final void Function(String name, Rect anchor)? onHold;
+  final VoidCallback? onHoldText;
 
   @override
   State<NameLinkedText> createState() => _NameLinkedTextState();
@@ -109,9 +111,12 @@ class _NameLinkedTextState extends State<NameLinkedText> {
       details.globalPosition,
       (text) => _runs.any((run) => run.isName && run.text == text),
     );
-    if (name == null) return;
+    if (name == null) {
+      widget.onHoldText?.call();
+      return;
+    }
     HapticFeedback.mediumImpact();
-    widget.onHold(name, nameCardAnchor(details.globalPosition));
+    widget.onHold?.call(name, nameCardAnchor(details.globalPosition));
   }
 
   @override
@@ -126,7 +131,7 @@ class _NameLinkedTextState extends State<NameLinkedText> {
     return Listener(
       onPointerDown: (event) => _down = event.position,
       child: GestureDetector(
-        onLongPressStart: _hold,
+        onLongPressStart: widget.onHold == null ? null : _hold,
         child: Text.rich(
           TextSpan(
             children: [

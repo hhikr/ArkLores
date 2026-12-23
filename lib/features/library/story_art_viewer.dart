@@ -39,6 +39,7 @@ Future<void> openArtViewer(
   required List<ArtViewerPage> pages,
   required int initial,
   ValueChanged<int>? onPageChanged,
+  VoidCallback? onPick,
 }) {
   if (pages.isEmpty) return Future.value();
   final origin = context;
@@ -54,6 +55,7 @@ Future<void> openArtViewer(
           pages: pages,
           initial: initial,
           onPageChanged: onPageChanged,
+          onPick: onPick,
           onOpenStory: (id, at) => openStoryAt(origin, id, at, at),
         ),
       ),
@@ -81,11 +83,13 @@ class StoryArtViewer extends ConsumerStatefulWidget {
     required this.pages,
     required this.initial,
     this.onPageChanged,
+    this.onPick,
     required this.onOpenStory,
   });
   final List<ArtViewerPage> pages;
   final int initial;
   final ValueChanged<int>? onPageChanged;
+  final VoidCallback? onPick;
   final void Function(String, int) onOpenStory;
   @override
   ConsumerState<StoryArtViewer> createState() => _StoryArtViewerState();
@@ -228,93 +232,123 @@ class _StoryArtViewerState extends ConsumerState<StoryArtViewer> {
                   color: theme.bgPrimary.withValues(alpha: .9),
                   child: SafeArea(
                     top: false,
-                    child: sideways
+                    child: widget.onPick != null
                         ? Padding(
-                            key: const ValueKey('art-viewer-short-foot'),
-                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                            padding: const EdgeInsets.all(10),
                             child: Row(
                               children: [
                                 Expanded(
                                   child: Text(
-                                    caption.isEmpty
-                                        ? context.t.storyArtCredit
-                                        : '$caption  │  ${context.t.storyArtCredit}',
+                                    caption,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: theme.text(
-                                      12,
-                                      color: theme.textSecondary,
-                                    ),
+                                    style: theme.text(12,
+                                        color: theme.textSecondary,),
                                   ),
                                 ),
-                                if (shot != null) ...[
-                                  const SizedBox(width: 12),
-                                  AppButton(
-                                    context.t.storyArtJump,
-                                    small: true,
-                                    kind: ButtonKind.go,
-                                    onPressed: jump,
-                                  ),
-                                ],
+                                const SizedBox(width: 8),
+                                AppButton(
+                                  '设为年表节点图片',
+                                  small: true,
+                                  kind: ButtonKind.go,
+                                  onPressed: () {
+                                    Navigator.pop(context);
+                                    widget.onPick!();
+                                  },
+                                ),
                               ],
                             ),
                           )
-                        : Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (page.storyTitle != null)
-                                  Text(page.storyTitle!, style: theme.field()),
-                                if (page.speaker != null)
-                                  Text(page.speaker!, style: theme.heading(17)),
-                                if (portrait != null)
-                                  Text(
-                                    context.t.portraitFaceBody(
-                                      portrait.face,
-                                      portrait.body,
-                                    ),
-                                    style: theme.field(),
-                                  ),
-                                if (title?.title?.isNotEmpty == true)
-                                  Text(
-                                    title!.title!,
-                                    style: theme.heading(17),
-                                  ),
-                                if (title?.description?.isNotEmpty == true)
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxHeight: 80,
-                                    ),
-                                    child: SingleChildScrollView(
+                        : sideways
+                            ? Padding(
+                                key: const ValueKey('art-viewer-short-foot'),
+                                padding:
+                                    const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                                child: Row(
+                                  children: [
+                                    Expanded(
                                       child: Text(
-                                        title!.description!,
+                                        caption.isEmpty
+                                            ? context.t.storyArtCredit
+                                            : '$caption  │  ${context.t.storyArtCredit}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: theme.text(
-                                          13,
+                                          12,
                                           color: theme.textSecondary,
                                         ),
                                       ),
                                     ),
-                                  ),
-                                const SizedBox(height: 12),
-                                if (shot != null)
-                                  AppButton(
-                                    context.t.storyArtJump,
-                                    kind: ButtonKind.go,
-                                    onPressed: jump,
-                                  ),
-                                const SizedBox(height: 10),
-                                Text(
-                                  context.t.storyArtCredit,
-                                  style: theme.text(
-                                    12,
-                                    color: theme.textMuted,
-                                  ),
+                                    if (shot != null) ...[
+                                      const SizedBox(width: 12),
+                                      AppButton(
+                                        context.t.storyArtJump,
+                                        small: true,
+                                        kind: ButtonKind.go,
+                                        onPressed: jump,
+                                      ),
+                                    ],
+                                  ],
                                 ),
-                              ],
-                            ),
-                          ),
+                              )
+                            : Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (page.storyTitle != null)
+                                      Text(page.storyTitle!,
+                                          style: theme.field(),),
+                                    if (page.speaker != null)
+                                      Text(page.speaker!,
+                                          style: theme.heading(17),),
+                                    if (portrait != null)
+                                      Text(
+                                        context.t.portraitFaceBody(
+                                          portrait.face,
+                                          portrait.body,
+                                        ),
+                                        style: theme.field(),
+                                      ),
+                                    if (title?.title?.isNotEmpty == true)
+                                      Text(
+                                        title!.title!,
+                                        style: theme.heading(17),
+                                      ),
+                                    if (title?.description?.isNotEmpty == true)
+                                      ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxHeight: 80,
+                                        ),
+                                        child: SingleChildScrollView(
+                                          child: Text(
+                                            title!.description!,
+                                            style: theme.text(
+                                              13,
+                                              color: theme.textSecondary,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    const SizedBox(height: 12),
+                                    if (shot != null)
+                                      AppButton(
+                                        context.t.storyArtJump,
+                                        kind: ButtonKind.go,
+                                        onPressed: jump,
+                                      ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      context.t.storyArtCredit,
+                                      style: theme.text(
+                                        12,
+                                        color: theme.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                   ),
                 ),
               ),

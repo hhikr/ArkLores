@@ -519,9 +519,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shelfMiniStory => '故事集';
 
   @override
-  String get shelfBranchline => '插曲';
-
-  @override
   String get shelfMemory => '干员';
 
   @override
@@ -1548,6 +1545,44 @@ class AppLocalizationsZh extends AppLocalizations {
   String get librarySortWords => '字数';
 
   @override
+  String get librarySortStoryline => '故事线';
+
+  @override
+  String get storylineOther => '其他故事';
+
+  @override
+  String get storylinePrequel => '前置';
+
+  @override
+  String get storylineSequel => '后续';
+
+  @override
+  String get storylineContinuousHint => '按时间先后串联阅读';
+
+  @override
+  String get storylineDiscreteHint => '相对独立的主题故事';
+
+  @override
+  String get storyArchivesTitle => '故事档案';
+
+  @override
+  String get storyArchivesMovement => '曲谱';
+
+  @override
+  String storyArchivesMovementDesc(int n) {
+    return '$n 条故事线 · 串联主线、SideStory 与故事集';
+  }
+
+  @override
+  String get storyArchivesCategories => '分类';
+
+  @override
+  String get storyArchivesCategoriesDesc => '主题曲 · SideStory · 故事集';
+
+  @override
+  String get storyArchivesAllTitle => '全部故事';
+
+  @override
   String get collectionArtSpoilerTitle => '可能有剧透';
 
   @override
@@ -1555,6 +1590,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get collectionArtSpoilerGo => '继续查看';
+
+  @override
+  String portraitSet(int n) {
+    return '立绘组 $n';
+  }
+
+  @override
+  String portraitTotalLines(int n) {
+    return '共 $n 句';
+  }
+
+  @override
+  String portraitUsage(int stories, int lines) {
+    return '$stories 篇剧情 · $lines 句台词';
+  }
 
   @override
   String portraitOutfit(int n) {
@@ -1669,6 +1719,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get bookmarksOtherSite => '已删除的站点';
+
+  @override
+  String get graphDefaultMode => '图谱默认显示方式';
+
+  @override
+  String get graphLandscape => '横屏图谱';
+
+  @override
+  String get graphPortrait => '竖屏列表';
 
   @override
   String get settingsAppearance => '外观';
@@ -1855,6 +1914,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String storyArtPackUpdateAvailable(String size) {
     return '有新的剧情美术包（$size）。';
+  }
+
+  @override
+  String storyArtPackIncrementalUpdate(String size) {
+    return '有新的剧情美术包（增量更新 $size）。';
   }
 
   @override
@@ -2112,5 +2176,129 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String artGalleryCounts(int portraits, int backgrounds, int cgs) {
     return '立绘 $portraits 套 · 背景 $backgrounds · CG $cgs';
+  }
+
+  @override
+  String get appBackAgainToExit => '再按一次退出 ArkLores';
+
+  @override
+  String get portraitScopeStory => '本篇立绘';
+
+  @override
+  String get portraitScopeCollection => '本故事集立绘';
+
+  @override
+  String portraitScopeCount(int count) {
+    return '本故事集 $count 套';
+  }
+
+  @override
+  String bookmarkAuthor(String name) {
+    return '$name 批注';
+  }
+
+  @override
+  String get excerptEmpty => '长按正文即可添加书签';
+
+  @override
+  String get bookmarksStoryEmpty => '本篇还没有书签。长按任意一行台词即可添加。';
+
+  @override
+  String get bookmarksInStory => '本篇书签';
+
+  @override
+  String bookmarksInStoryCount(int count) {
+    return '本篇书签（$count）';
+  }
+
+  @override
+  String get bookmarkAdd => '添加书签';
+
+  @override
+  String get bookmarkRemove => '移除书签';
+
+  @override
+  String get bookmarkAdded => '已添加书签';
+
+  @override
+  String get bookmarkRemoved => '已移除书签';
+
+  @override
+  String get bookmarkUndo => '撤销';
+
+  @override
+  String get bookmarkAddNote => '写批注';
+
+  @override
+  String get bookmarkEditNote => '编辑批注';
+
+  @override
+  String get bookmarkNoteHint => '记下想法或考据线索（可留空）';
+
+  @override
+  String get bookmarkNoteSaved => '批注已保存';
+
+  @override
+  String get bookmarkCopyLine => '复制此行';
+
+  @override
+  String get bookmarkCopied => '已复制';
+
+  @override
+  String get bookmarkFolders => '收藏夹';
+
+  @override
+  String get bookmarkNewFolder => '新建收藏夹';
+
+  @override
+  String get bookmarkFolderName => '收藏夹名称';
+
+  @override
+  String get bookmarkRenameFolder => '重命名收藏夹';
+
+  @override
+  String get bookmarkNoFolderNeeded => '不选收藏夹也会保存在「全部」';
+
+  @override
+  String get bookmarkSourceChanged => '原文已变动，以下为保存时的摘录';
+
+  @override
+  String get bookmarkDeleteFolder => '删除收藏夹';
+
+  @override
+  String get bookmarkDeleteFolderConfirm => '删除此收藏夹？其中的书签仍会保留。';
+
+  @override
+  String get bookmarkVoices => '语音';
+
+  @override
+  String get bookmarkOtherStories => '其他故事';
+
+  @override
+  String get bookmarkOther => '其他资料';
+
+  @override
+  String get bookmarkLoadMore => '加载更多';
+
+  @override
+  String get bookmarkSearchHint => '搜索书签内容、批注或篇名';
+
+  @override
+  String get bookmarkClearAll => '清空';
+
+  @override
+  String bookmarkClearConfirm(int count) {
+    return '清空全部 $count 条书签？';
+  }
+
+  @override
+  String get bookmarkExportMaterial => '转存为我的资料';
+
+  @override
+  String get bookmarkExported => '已保存到我的资料';
+
+  @override
+  String bookmarkCount(int count) {
+    return '$count 条书签';
   }
 }

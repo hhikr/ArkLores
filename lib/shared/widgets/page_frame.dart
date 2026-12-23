@@ -307,7 +307,7 @@ class TopTab extends ConsumerWidget {
                 constraints: BoxConstraints(maxWidth: compact ? 160 : 180),
                 height: compact ? 32 : 36,
                 padding: compact
-                    ? const EdgeInsets.fromLTRB(10, 0, 12, 0)
+                    ? const EdgeInsets.fromLTRB(5, 0, 7, 0)
                     : const EdgeInsets.fromLTRB(12, 0, 16, 0),
                 decoration: ShapeDecoration(
                   color: selected
@@ -321,10 +321,12 @@ class TopTab extends ConsumerWidget {
                 // its whole maxWidth).
                 child: Center(
                   widthFactor: 1,
-                  child: Text(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
                     label,
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    softWrap: false,
                     style: theme.ui(
                       compact ? 14 : 15,
                       weight: selected ? 700 : 500,
@@ -333,6 +335,7 @@ class TopTab extends ConsumerWidget {
                           : down
                               ? theme.textPrimary
                               : theme.textSecondary,
+                    ),
                     ),
                   ),
                 ),
