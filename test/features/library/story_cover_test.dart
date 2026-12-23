@@ -31,7 +31,7 @@ void main() {
   });
 
   testWidgets(
-      'StoryCoverTile keeps equal widths while matching each cover aspect ratio',
+      'StoryCoverTile uses uniform 1:1 bounds and centers covers without upscaling',
       (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -72,10 +72,11 @@ void main() {
     final eventSize = tester.getSize(find.byType(StoryCoverTile).last);
     expect(mainSize.width, greaterThan(100));
     expect(eventSize.width, closeTo(mainSize.width, 0.5));
-    expect(mainSize.height, closeTo(mainSize.width, 2.0));
-    expect(eventSize.height, greaterThan(mainSize.height + 20));
+    expect(mainSize.height, closeTo(mainSize.width, 0.5));
+    expect(eventSize.height, closeTo(mainSize.height, 0.5));
     for (final img in tester.widgetList<Image>(find.byType(Image))) {
-      expect(img.fit, BoxFit.fitWidth);
+      expect(img.fit, BoxFit.scaleDown);
+      expect(img.alignment, Alignment.center);
     }
   });
 }
