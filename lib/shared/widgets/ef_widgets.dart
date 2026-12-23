@@ -937,6 +937,7 @@ class AppDialog extends ConsumerWidget {
             Wrap(
               alignment: WrapAlignment.end,
               spacing: 8,
+              runSpacing: 8,
               children: actions,
             ),
           ],

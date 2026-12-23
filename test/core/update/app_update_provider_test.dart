@@ -18,14 +18,14 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
-  test('automatic checks default off and settings persist', () async {
+  test('update prompts default on and settings persist', () async {
     final settings = SettingsService();
-    expect(await settings.loadAutoUpdateCheck(), isFalse);
+    expect(await settings.loadAutoUpdateCheck(), isTrue);
     expect(await settings.loadLastUpdateCheck(), isNull);
-    await settings.saveAutoUpdateCheck(true);
-    expect(await SettingsService().loadAutoUpdateCheck(), isTrue);
     await settings.saveAutoUpdateCheck(false);
     expect(await SettingsService().loadAutoUpdateCheck(), isFalse);
+    await settings.saveAutoUpdateCheck(true);
+    expect(await SettingsService().loadAutoUpdateCheck(), isTrue);
   });
 
   test('startup checks never download and count failures towards 24-hour limit',

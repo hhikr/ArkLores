@@ -3,6 +3,7 @@ import 'package:arklores/core/gamedata/gamedata_installer.dart';
 import 'package:arklores/core/gamedata/gamedata_provider.dart';
 import 'package:arklores/core/gamedata/story_art_pack_installer.dart';
 import 'package:arklores/core/gamedata/story_art_pack_provider.dart';
+import 'package:arklores/core/update/app_update_provider.dart';
 import 'package:arklores/features/settings/update_startup.dart';
 import 'package:arklores/shared/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -39,6 +40,7 @@ void main() {
   }) =>
       ProviderScope(
         overrides: [
+          initialAutoUpdateCheckProvider.overrideWithValue(false),
           gameDataChannelProvider.overrideWith((ref) async {
             channelReads++;
             return null;

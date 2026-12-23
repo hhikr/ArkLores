@@ -371,9 +371,9 @@ class SettingsService {
   Future<void> markBackgroundExplained() =>
       _storage.write(key: _keyBackgroundExplained, value: 'true');
 
-  /// Whether the app looks for a new version on start (default off).
+  /// Whether the app prompts when a new version is available (default on).
   Future<bool> loadAutoUpdateCheck() async =>
-      await _storage.read(key: _keyAutoUpdateCheck) == 'true';
+      await _storage.read(key: _keyAutoUpdateCheck) != 'false';
 
   Future<void> saveAutoUpdateCheck(bool enabled) =>
       _storage.write(key: _keyAutoUpdateCheck, value: '$enabled');

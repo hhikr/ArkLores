@@ -62,8 +62,8 @@ class StoryCoverTile extends ConsumerWidget {
               ),
             ),
           ),
-          child: SizedBox(
-            height: (MediaQuery.sizeOf(context).width * .28).clamp(112, 180),
+          child: AspectRatio(
+            aspectRatio: 1,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -80,7 +80,7 @@ class StoryCoverTile extends ConsumerWidget {
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [Colors.transparent, Color(0xd9000000)],
-                        stops: [0.1, .85],
+                        stops: [0.45, .95],
                       ),
                     ),
                   ),

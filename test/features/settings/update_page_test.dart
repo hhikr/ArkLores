@@ -38,7 +38,7 @@ class StatusNotifier extends AppUpdateNotifier {
 Widget testApp({
   required AppUpdateNotifier notifier,
   Widget home = const HelpSettingsPage(),
-  bool automatic = false,
+  bool automatic = true,
   Locale locale = const Locale('zh'),
   double scale = 1,
 }) =>
@@ -59,15 +59,15 @@ Widget testApp({
                 .copyWith(textScaler: TextScaler.linear(scale)),
             child: child!,
           ),
-          home: Shot(
-            child: IndustrialBackdrop(
-              theme: ref.watch(themeProvider),
-              child: home,
-            ),
+          home: IndustrialBackdrop(
+            theme: ref.watch(themeProvider),
+            child: home,
           ),
         ),
       ),
     );
+
+Widget shotWrap(Widget child) => Shot(child: child);
 
 void main() {
   setUpAll(() async {
@@ -99,6 +99,9 @@ void main() {
     await tester.pumpWidget(testApp(notifier: notifier));
     await tester.pumpAndSettle();
     expect(find.text('$appVersion（build $appBuild）'), findsOneWidget);
+    expect(await SettingsService().loadAutoUpdateCheck(), isTrue);
+    await tester.tap(find.byKey(const ValueKey('settings-auto-update')));
+    await tester.pumpAndSettle();
     expect(await SettingsService().loadAutoUpdateCheck(), isFalse);
     await tester.tap(find.byKey(const ValueKey('settings-auto-update')));
     await tester.pumpAndSettle();
@@ -131,7 +134,7 @@ void main() {
         total: 10 * 1024 * 1024,
         failure: AppUpdateFailure.checksum,
       );
-      await tester.pumpWidget(testApp(notifier: StatusNotifier(state)));
+      await tester.pumpWidget(shotWrap(testApp(notifier: StatusNotifier(state))));
       await tester.pump(const Duration(milliseconds: 300));
       if (state.release != null) {
         expect(find.text('新版本 0.21.0'), findsOneWidget);
@@ -186,7 +189,7 @@ void main() {
     expect(find.text('$appVersion（build $appBuild）'), findsOneWidget);
   });
 
-  testWidgets('automatic startup check offers a link and never downloads',
+  testWidgets('startup check shows in-app dialog and leads to update page',
       (tester) async {
     var requests = 0;
     final notifier = AppUpdateNotifier(
@@ -204,6 +207,44 @@ void main() {
       settings: SettingsService(),
       currentVersion: '0.20.0',
     );
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      shotWrap(
+        testApp(
+          notifier: notifier,
+          automatic: true,
+          home: const UpdateStartup(child: Scaffold(body: Text('Home'))),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('app-update-found')), findsOneWidget);
+    expect(find.text('发现新版本'), findsOneWidget);
+    expect(find.text('新版本时不提示更新'), findsOneWidget);
+    await shoot(tester, 'update-dialog-zh');
+    expect(requests, 1);
+    await tester.tap(find.byKey(const ValueKey('app-update-found-open')));
+    await tester.pumpAndSettle();
+    expect(find.byType(HelpSettingsPage), findsOneWidget);
+    expect(find.text('新版本 0.21.0'), findsOneWidget);
+    expect(requests, 1);
+  });
+
+  testWidgets('mute button in update dialog disables future prompts',
+      (tester) async {
+    final notifier = AppUpdateNotifier(
+      updater: AppUpdater(
+        client: () => MockClient(
+          (_) async => http.Response(jsonEncode([appReleaseJson('0.21.0')]), 200),
+        ),
+      ),
+      installer: AppInstaller(enabled: false),
+      settings: SettingsService(),
+      currentVersion: '0.20.0',
+    );
     await tester.pumpWidget(
       testApp(
         notifier: notifier,
@@ -212,12 +253,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('有新版本 0.21.0'), findsOneWidget);
-    expect(requests, 1);
-    await tester.tap(find.text('查看'));
+    expect(find.byKey(const ValueKey('app-update-found')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('app-update-found-mute')));
     await tester.pumpAndSettle();
-    expect(find.byType(HelpSettingsPage), findsOneWidget);
-    expect(find.text('新版本 0.21.0'), findsOneWidget);
-    expect(requests, 1);
+    expect(find.byKey(const ValueKey('app-update-found')), findsNothing);
+    expect(await SettingsService().loadAutoUpdateCheck(), isFalse);
   });
 }

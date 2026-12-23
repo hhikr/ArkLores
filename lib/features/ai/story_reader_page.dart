@@ -1087,7 +1087,9 @@ class _StoryReaderPageState extends ConsumerState<_StoryReaderBody>
     return PopScope(
       canPop: !_scrub.value,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _scrub.value) setState(() => _scrub.value = false);
+        if (didPop) return;
+        if (QuoteSelection.dismissFor(context)) return;
+        if (_scrub.value) setState(() => _scrub.value = false);
       },
       // The controls float at the bottom, under the thumb, and slide away
       // while the text is read on (back with a drag back or a tap on the

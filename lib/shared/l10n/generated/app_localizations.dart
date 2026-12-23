@@ -665,13 +665,13 @@ abstract class AppLocalizations {
   /// No description provided for @updateAutoCheck.
   ///
   /// In en, this message translates to:
-  /// **'Check automatically'**
+  /// **'Prompt for new versions'**
   String get updateAutoCheck;
 
   /// No description provided for @updateAutoCheckDesc.
   ///
   /// In en, this message translates to:
-  /// **'Checks for updates when the app opens, at most once a day. New versions are not downloaded automatically.'**
+  /// **'Show an in-app dialog when a new version is available (checked at most once a day, never downloaded automatically); turn off to stop update prompts.'**
   String get updateAutoCheckDesc;
 
   /// No description provided for @updateCheck.
@@ -799,6 +799,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View'**
   String get updateFoundOpen;
+
+  /// No description provided for @updateFoundTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'App update available'**
+  String get updateFoundTitle;
+
+  /// No description provided for @updateFoundBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version} is ready to download. Updates are never downloaded automatically.'**
+  String updateFoundBody(String version);
+
+  /// No description provided for @updateFoundMute.
+  ///
+  /// In en, this message translates to:
+  /// **'Don\'t prompt for updates'**
+  String get updateFoundMute;
 
   /// No description provided for @updateNotification.
   ///

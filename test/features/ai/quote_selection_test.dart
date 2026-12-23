@@ -140,11 +140,104 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('line-action-bookmark')));
     await tester.pumpAndSettle();
     expect(saved!.$2, greaterThan(9));
+    // Returning false from onSave keeps selection open; a single back gesture
+    // exits selection without popping the route.
+    expect(find.byKey(const ValueKey('line-action-close')), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('line-action-close')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('line-action-close')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('line-action-close')), findsNothing);
     expect(end, findsNothing);
+  });
+
+  testWidgets('saving a bookmark automatically exits selection mode',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: QuoteSelection(
+              count: 3,
+              textAt: (i) => 'row $i',
+              onSave: (_, __, ___) async => true,
+              child: ListView(
+                children: [
+                  for (var i = 0; i < 3; i++)
+                    QuoteRow(
+                      index: i,
+                      child: SizedBox(
+                        height: 48,
+                        child: Center(child: Text('row $i')),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.longPress(find.text('row 1'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('line-action-bookmark')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('line-action-bookmark')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('line-action-bookmark')), findsNothing);
+    expect(find.byKey(const ValueKey('story-line-selected-1')), findsNothing);
+  });
+
+  testWidgets('outer PopScope dismisses active selection without counting back',
+      (tester) async {
+    var outerBackCount = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => PopScope(
+              canPop: false,
+              onPopInvokedWithResult: (didPop, _) {
+                if (didPop) return;
+                if (QuoteSelection.dismissFor(context)) return;
+                outerBackCount++;
+              },
+              child: Scaffold(
+                body: QuoteSelection(
+                  count: 2,
+                  textAt: (i) => 'row $i',
+                  onSave: (_, __, ___) async => false,
+                  child: ListView(
+                    children: [
+                      for (var i = 0; i < 2; i++)
+                        QuoteRow(
+                          index: i,
+                          child: SizedBox(
+                            height: 48,
+                            child: Center(child: Text('row $i')),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.longPress(find.text('row 0'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('line-action-close')), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('line-action-close')), findsNothing);
+    expect(outerBackCount, 0);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(outerBackCount, 1);
   });
 }

@@ -51,6 +51,25 @@ void main() {
     expect(latest.notesExcerpt(), 'Changes\n· Faster reading');
   });
 
+  test('notesExcerpt returns only the first paragraph of release notes', () {
+    const release = AppRelease(
+      tag: 'v1.2.0',
+      version: [1, 2, 0],
+      notes: '正式版本（Android build 52），**全新六边形图谱**与书签重构。\n\n'
+          '第二段不应当显示在简介中。\n\n'
+          '---\n\n'
+          '## 1. 详细更新\n- 条目一',
+      apkName: 'ArkLores-1.2.0.apk',
+      apkUrl: 'https://example.test/app.apk',
+      apkSize: 100,
+      shaUrl: 'https://example.test/app.sha256',
+    );
+    expect(
+      release.notesExcerpt(),
+      '正式版本（Android build 52），全新六边形图谱与书签重构。',
+    );
+  });
+
   test('public request sends no credentials and rejects unusable responses',
       () async {
     for (final response in [

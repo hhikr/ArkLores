@@ -317,11 +317,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get updateAutoCheck => 'Check automatically';
+  String get updateAutoCheck => 'Prompt for new versions';
 
   @override
   String get updateAutoCheckDesc =>
-      'Checks for updates when the app opens, at most once a day. New versions are not downloaded automatically.';
+      'Show an in-app dialog when a new version is available (checked at most once a day, never downloaded automatically); turn off to stop update prompts.';
 
   @override
   String get updateCheck => 'Check for updates';
@@ -398,6 +398,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get updateFoundOpen => 'View';
+
+  @override
+  String get updateFoundTitle => 'App update available';
+
+  @override
+  String updateFoundBody(String version) {
+    return 'Version $version is ready to download. Updates are never downloaded automatically.';
+  }
+
+  @override
+  String get updateFoundMute => 'Don\'t prompt for updates';
 
   @override
   String get updateNotification => 'Downloading the update';
