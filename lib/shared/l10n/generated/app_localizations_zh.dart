@@ -307,10 +307,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get updateAutoCheck => '自动检查更新';
+  String get updateAutoCheck => '新版本更新提示';
 
   @override
-  String get updateAutoCheckDesc => '打开 App 时检查更新，一天最多一次。不会自动下载新版本app';
+  String get updateAutoCheckDesc =>
+      '有新版本时在 App 内弹窗提示（每天最多检查一次，不会自动下载）；关闭后新版本时不提示更新';
 
   @override
   String get updateCheck => '检查更新';
@@ -382,6 +383,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get updateFoundOpen => '查看';
+
+  @override
+  String get updateFoundTitle => '发现新版本';
+
+  @override
+  String updateFoundBody(String version) {
+    return '有新版本 $version 可以下载，不会自动下载。';
+  }
+
+  @override
+  String get updateFoundMute => '新版本时不提示更新';
 
   @override
   String get updateNotification => '下载更新';

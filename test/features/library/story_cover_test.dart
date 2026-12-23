@@ -1,7 +1,10 @@
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:arklores/features/library/story_cover_tile.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -25,5 +28,39 @@ void main() {
       frame.image.dispose();
       codec.dispose();
     }
+  });
+
+  testWidgets('StoryCoverTile renders as a 1:1 square', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: StoryCoverRow(
+                children: [
+                  StoryCoverTile(
+                    collectionId: 'main_0',
+                    title: '黑暗时代·上',
+                    count: 13,
+                    onTap: () {},
+                  ),
+                  StoryCoverTile(
+                    collectionId: 'main_1',
+                    title: '黑暗时代·下',
+                    count: 8,
+                    onTap: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final size = tester.getSize(find.byType(StoryCoverTile).first);
+    expect(size.width, greaterThan(100));
+    expect(size.height, closeTo(size.width, 0.5));
   });
 }

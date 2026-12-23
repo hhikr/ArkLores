@@ -7,8 +7,10 @@ import '../../core/gamedata/gamedata_channel.dart';
 import '../../core/gamedata/gamedata_installer.dart';
 import '../../core/gamedata/gamedata_provider.dart';
 import '../../core/gamedata/story_art_pack_provider.dart';
+import '../../core/update/app_update.dart';
 import '../../core/update/app_update_provider.dart';
 import '../../shared/l10n/l10n.dart';
+import '../../shared/providers/settings_provider.dart';
 import '../../shared/providers/theme_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/ef_widgets.dart';
@@ -20,9 +22,9 @@ bool _isNews(GameDataInstallStatus status) =>
     status.updateReason != GameDataUpdateReason.sameDataOfficial;
 
 /// Checks after the main screen opens and whenever the app comes back to the
-/// front; never starts a download. The app's own update follows its setting;
-/// new knowledge bases and art are asked about at once: they come about
-/// weekly and the channel is the only place to hear of them.
+/// front; never starts a download. Both app updates (unless muted in settings
+/// or the dialog) and new knowledge bases/art prompt with a dialog once per
+/// run for the same update.
 class UpdateStartup extends ConsumerStatefulWidget {
   const UpdateStartup({super.key, required this.child});
 
@@ -34,11 +36,14 @@ class UpdateStartup extends ConsumerStatefulWidget {
 
 class _UpdateStartupState extends ConsumerState<UpdateStartup>
     with WidgetsBindingObserver {
+  bool _checkingApp = false;
   bool _checkingKnowledge = false;
+  Future<void> _dialogQueue = Future.value();
 
   /// What was asked about in this run: coming back to the app does not ask
-  /// about the same files again.
+  /// about the same files or app version again.
   String? _asked;
+  String? _askedAppVersion;
 
   @override
   void initState() {
@@ -60,32 +65,114 @@ class _UpdateStartupState extends ConsumerState<UpdateStartup>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
     ref.invalidate(gameDataChannelProvider);
+    unawaited(_check());
     unawaited(_checkKnowledge());
   }
 
+  Future<void> _enqueueDialog(Future<void> Function() show) {
+    final next = _dialogQueue.then((_) async {
+      if (!mounted) return;
+      await show();
+    });
+    _dialogQueue = next.catchError((_) {});
+    return next;
+  }
+
   Future<void> _check() async {
-    if (!mounted) return;
+    if (!mounted || _checkingApp) return;
     final enabled = ref.read(autoUpdateCheckProvider);
     if (!enabled) return;
+    _checkingApp = true;
     try {
       final release = await ref
           .read(appUpdateProvider.notifier)
           .autoCheck(enabled: enabled);
       if (!mounted || release == null) return;
-      showToast(
-        context,
-        context.t.updateFound(release.versionName),
-        action: SnackBarAction(
-          label: context.t.updateFoundOpen,
-          onPressed: () => Navigator.of(context).push(
-            smoothPageRoute<void>(builder: (_) => const HelpSettingsPage()),
-          ),
-        ),
-      );
+      if (release.versionName == _askedAppVersion) return;
+      _askedAppVersion = release.versionName;
+      await _enqueueDialog(() => _askAppUpdate(release));
     } catch (_) {
       // A startup check must not interrupt opening the app.
+    } finally {
+      _checkingApp = false;
     }
   }
+
+  Future<void> _askAppUpdate(AppRelease release) => showAppDialog<void>(
+        context,
+        (dialog) {
+          final theme = ProviderScope.containerOf(dialog).read(themeProvider);
+          final excerpt = release.notesExcerpt();
+          final size = release.apkSize > 0
+              ? '${(release.apkSize / 1024 / 1024).toStringAsFixed(1)} MB'
+              : null;
+          return AppDialog(
+            key: const ValueKey('app-update-found'),
+            title: dialog.t.updateFoundTitle,
+            message: dialog.t.updateFoundBody(release.versionName),
+            content: (size != null || excerpt.isNotEmpty)
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (size != null)
+                        Text(
+                          dialog.t.updateAvailableSize(size),
+                          style: theme.ui(13, color: theme.textSecondary),
+                        ),
+                      if (size != null && excerpt.isNotEmpty)
+                        const SizedBox(height: 8),
+                      if (excerpt.isNotEmpty)
+                        Text(
+                          excerpt,
+                          key: const ValueKey('app-update-found-notes'),
+                          style: theme.text(
+                            14,
+                            color: theme.textPrimary,
+                            height: 1.5,
+                          ),
+                        ),
+                    ],
+                  )
+                : null,
+            actions: [
+              AppButton(
+                dialog.t.updateFoundMute,
+                key: const ValueKey('app-update-found-mute'),
+                small: true,
+                kind: ButtonKind.quiet,
+                onPressed: () {
+                  ref.read(autoUpdateCheckProvider.notifier).state = false;
+                  unawaited(
+                    ref.read(settingsServiceProvider).saveAutoUpdateCheck(false),
+                  );
+                  Navigator.of(dialog).pop();
+                },
+              ),
+              AppButton(
+                dialog.t.kbUpdateFoundLater,
+                small: true,
+                kind: ButtonKind.quiet,
+                onPressed: () => Navigator.of(dialog).pop(),
+              ),
+              AppButton(
+                dialog.t.kbUpdateFoundOpen,
+                key: const ValueKey('app-update-found-open'),
+                small: true,
+                kind: ButtonKind.go,
+                onPressed: () {
+                  Navigator.of(dialog).pop();
+                  Navigator.of(context).push(
+                    smoothPageRoute<void>(
+                      builder: (_) => const HelpSettingsPage(),
+                    ),
+                  );
+                },
+              ),
+            ],
+          );
+        },
+      );
 
   Future<void> _checkKnowledge() async {
     if (!mounted || _checkingKnowledge) return;
@@ -124,7 +211,7 @@ class _UpdateStartupState extends ConsumerState<UpdateStartup>
       ].join('/');
       if (items.isEmpty || what == _asked) return;
       _asked = what;
-      await _ask(items);
+      await _enqueueDialog(() => _ask(items));
     } catch (_) {
       // No network or no file: the knowledge-base page says so when opened.
     } finally {

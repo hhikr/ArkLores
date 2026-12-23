@@ -69,15 +69,26 @@ class AppRelease {
 
   String get versionName => version.join('.');
 
-  /// The start of [notes] as plain lines: headings, list marks and emphasis
-  /// dropped, at most [maxChars] characters.
+  /// The first paragraph of [notes] as plain lines: headings, list marks and
+  /// emphasis dropped, at most [maxChars] characters.
   String notesExcerpt({int maxChars = 280}) {
     final lines = <String>[];
     for (final raw in const LineSplitter().convert(notes)) {
       var line = raw.trim();
-      if (line.isEmpty) continue;
+      if (line.isEmpty) {
+        if (lines.isNotEmpty) break;
+        continue;
+      }
+      if (RegExp(r'^([-*_])\1{2,}$').hasMatch(line) ||
+          line.startsWith('<') ||
+          RegExp(r'^!\[[^\]]*\]\([^)]*\)$').hasMatch(line)) {
+        if (lines.isNotEmpty) break;
+        continue;
+      }
+      if (lines.isNotEmpty && line.startsWith('#')) break;
       line = line
           .replaceFirst(RegExp(r'^#+\s*'), '')
+          .replaceFirst(RegExp(r'^>\s*'), '')
           .replaceFirst(RegExp(r'^[-*+]\s+'), '· ')
           .replaceAll(RegExp(r'\*\*|__|`'), '')
           .replaceAllMapped(

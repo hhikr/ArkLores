@@ -15,9 +15,9 @@ import '../../shared/widgets/ef_widgets.dart';
 String _mb(int bytes) => '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
 
 /// The update rows of Settings → Help & Guide (on that page itself,
-/// developer 2026-10-26): the version, the automatic check (off by default)
-/// and checking, downloading and installing by hand. The work lives in
-/// [appUpdateProvider], so a download goes on when the page is left; back
+/// developer 2026-10-26): the version, the update prompt toggle (on by
+/// default) and checking, downloading and installing by hand. The work lives
+/// in [appUpdateProvider], so a download goes on when the page is left; back
 /// from the system's "install unknown apps" page it installs.
 class UpdateRows extends ConsumerStatefulWidget {
   const UpdateRows({super.key});

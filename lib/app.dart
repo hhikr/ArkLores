@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'features/ai/ai_chat_page.dart';
+import 'features/ai/quote_selection.dart';
 import 'features/materials/materials_page.dart';
 import 'features/settings/settings_page.dart';
 import 'features/wiki/wiki_browser_page.dart';
@@ -57,6 +58,7 @@ class _MainShellState extends ConsumerState<MainShell> {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
+        if (QuoteSelection.dismissFor(context)) return;
         if (_currentIndex == 0) {
           final handled = await (ref.read(wikiBackHandlerProvider)?.call() ??
               Future.value(false));

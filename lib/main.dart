@@ -97,7 +97,7 @@ void main() async {
       load('unread opens in history', settingsService.loadSkipUnreadOpens,
           true,),
       load('automatic update check', settingsService.loadAutoUpdateCheck,
-          false,),
+          true,),
     ).wait,
   ).wait;
   final (storyArtFolded, graphModes) = await (

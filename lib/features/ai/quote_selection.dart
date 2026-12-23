@@ -33,6 +33,17 @@ class QuoteSelection extends ConsumerStatefulWidget {
   static QuoteSelectionState of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_Scope>()!.owner;
 
+  /// Clears any active quote selection on [context]'s route, returning true if
+  /// one was active.
+  static bool dismissFor(BuildContext context) {
+    final route = ModalRoute.of(context);
+    final owner =
+        route == null ? null : QuoteSelectionState._activeByRoute[route];
+    if (owner == null || !owner.active) return false;
+    owner.clear();
+    return true;
+  }
+
   @override
   ConsumerState<QuoteSelection> createState() => QuoteSelectionState();
 }
@@ -146,11 +157,16 @@ class QuoteSelectionState extends ConsumerState<QuoteSelection> {
     final (a, b) = _range!;
     _editing = true;
     _overlay?.markNeedsBuild();
+    var saved = false;
     try {
-      await widget.onSave(a, b, note);
+      saved = await widget.onSave(a, b, note);
     } finally {
       _editing = false;
-      _overlay?.markNeedsBuild();
+      if (saved && mounted) {
+        clear();
+      } else {
+        _overlay?.markNeedsBuild();
+      }
     }
   }
 
@@ -373,6 +389,9 @@ class QuoteSelectionState extends ConsumerState<QuoteSelection> {
   @override
   Widget build(BuildContext context) => PopScope(
         canPop: !active,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && active) clear();
+        },
         child: _Scope(this, _range, child: widget.child),
       );
 }

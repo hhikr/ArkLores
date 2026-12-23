@@ -497,10 +497,8 @@ void main() {
     expect(find.byKey(const ValueKey('line-action-close')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('bookmark-save')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('story-line-selected-2')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('line-action-close')));
-    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('story-line-selected-2')), findsNothing);
+    expect(find.byKey(const ValueKey('line-action-close')), findsNothing);
     expect(find.byKey(const ValueKey('line-bookmark-mark-2')), findsOneWidget);
     final multi = store.bookmarks.values.singleWhere((b) => b.lineIndex == 0);
     expect(multi.endLineIndex, 2);

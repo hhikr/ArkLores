@@ -19,9 +19,9 @@ final appInstallerProvider = Provider<AppInstaller>((ref) => AppInstaller());
 /// The running app's version (tests put in another).
 final currentAppVersionProvider = Provider<String>((ref) => appVersion);
 
-/// Whether the app looks for a new version on start (default off), loaded
-/// at startup.
-final initialAutoUpdateCheckProvider = Provider<bool>((ref) => false);
+/// Whether the app prompts about a new version (default on), loaded at
+/// startup.
+final initialAutoUpdateCheckProvider = Provider<bool>((ref) => true);
 
 final autoUpdateCheckProvider = StateProvider<bool>(
   (ref) => ref.watch(initialAutoUpdateCheckProvider),
@@ -123,17 +123,22 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
     }
   }
 
-  /// On app start, with the automatic check on: checks when the last check
-  /// is [autoUpdateCheckInterval] ago or more. Returns a newer release.
+  /// On app start or resume, when update prompts are on: checks when the last
+  /// check is [autoUpdateCheckInterval] ago or more. Returns a newer release.
   /// Never downloads.
   Future<AppRelease?> autoCheck({required bool enabled, DateTime? now}) async {
-    if (!enabled || state.phase != AppUpdatePhase.idle) return null;
+    if (!enabled || state.busy) return null;
+    if (state.phase == AppUpdatePhase.available ||
+        state.phase == AppUpdatePhase.needsPermission ||
+        state.phase == AppUpdatePhase.ready) {
+      return null;
+    }
     final last = await settings.loadLastUpdateCheck();
     final at = now ?? DateTime.now();
     if (last != null && at.difference(last) < autoUpdateCheckInterval) {
       return null;
     }
-    if (!mounted || state.phase != AppUpdatePhase.idle) return null;
+    if (!mounted || state.busy) return null;
     return check(checkedAt: at);
   }
 
