@@ -30,7 +30,9 @@ void main() {
     }
   });
 
-  testWidgets('StoryCoverTile renders as a 1:1 square', (tester) async {
+  testWidgets(
+      'StoryCoverTile keeps equal widths while matching each cover aspect ratio',
+      (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -46,9 +48,9 @@ void main() {
                     onTap: () {},
                   ),
                   StoryCoverTile(
-                    collectionId: 'main_1',
-                    title: '黑暗时代·下',
-                    count: 8,
+                    collectionId: 'act5d0',
+                    title: '战地秘闻',
+                    count: 1,
                     onTap: () {},
                   ),
                 ],
@@ -58,9 +60,22 @@ void main() {
         ),
       ),
     );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
     await tester.pumpAndSettle();
-    final size = tester.getSize(find.byType(StoryCoverTile).first);
-    expect(size.width, greaterThan(100));
-    expect(size.height, closeTo(size.width, 0.5));
+    final mainSize = tester.getSize(find.byType(StoryCoverTile).first);
+    final eventSize = tester.getSize(find.byType(StoryCoverTile).last);
+    expect(mainSize.width, greaterThan(100));
+    expect(eventSize.width, closeTo(mainSize.width, 0.5));
+    expect(mainSize.height, closeTo(mainSize.width, 2.0));
+    expect(eventSize.height, greaterThan(mainSize.height + 20));
+    for (final img in tester.widgetList<Image>(find.byType(Image))) {
+      expect(img.fit, BoxFit.fitWidth);
+    }
   });
 }
