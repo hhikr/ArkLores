@@ -5,4 +5,4 @@ const String appVersion = '1.2.0';
 
 /// The Android build number, as in `pubspec.yaml` (after the `+`); checked
 /// by the same test.
-const int appBuild = 52;
+const int appBuild = 53;
