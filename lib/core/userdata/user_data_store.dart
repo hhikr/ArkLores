@@ -15,6 +15,8 @@ library;
 import 'package:sqflite_common/sqlite_api.dart';
 import 'package:uuid/uuid.dart';
 
+import '../evidence_board/evidence_board_models.dart';
+import '../evidence_board/evidence_consistency.dart';
 import 'library_ref.dart';
 
 /// File name of the user database inside its own `userdata/` directory.
@@ -169,6 +171,116 @@ final List<Future<void> Function(DatabaseExecutor db)> userDataMigrations = [
     ''');
     await db.execute(
       'CREATE INDEX idx_memberships_folder ON bookmark_memberships(folder_id, bookmark_id)',
+    );
+  },
+  // v7: Evidence Board tables (boards, hex clusters, evidence nodes with
+  // unplaced-tray staging, directed edges with epistemic grounding, and
+  // storyboard steps).
+  (db) async {
+    await db.execute('''
+      CREATE TABLE evidence_boards (
+        id         TEXT PRIMARY KEY,
+        title      TEXT NOT NULL,
+        subtitle   TEXT NOT NULL DEFAULT '',
+        game_scope TEXT NOT NULL DEFAULT 'all',
+        auto_flow  TEXT NOT NULL DEFAULT 'topo',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_evidence_boards_updated ON evidence_boards(updated_at)',
+    );
+    await db.execute('''
+      CREATE TABLE evidence_clusters (
+        id            TEXT PRIMARY KEY,
+        board_id      TEXT NOT NULL REFERENCES evidence_boards(id) ON DELETE CASCADE,
+        title         TEXT NOT NULL,
+        subtitle      TEXT NOT NULL DEFAULT '',
+        pattern_index INTEGER NOT NULL DEFAULT 0,
+        hex_q         INTEGER NOT NULL DEFAULT 0,
+        hex_r         INTEGER NOT NULL DEFAULT 0,
+        is_collapsed  INTEGER NOT NULL DEFAULT 0,
+        sort_order    INTEGER NOT NULL DEFAULT 0,
+        updated_at    INTEGER NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_evidence_clusters_board ON evidence_clusters(board_id, sort_order)',
+    );
+    await db.execute('''
+      CREATE TABLE evidence_nodes (
+        id                TEXT PRIMARY KEY,
+        board_id          TEXT NOT NULL REFERENCES evidence_boards(id) ON DELETE CASCADE,
+        cluster_id        TEXT,
+        kind              TEXT NOT NULL,
+        title             TEXT NOT NULL,
+        subtitle          TEXT NOT NULL DEFAULT '',
+        body              TEXT NOT NULL DEFAULT '',
+        ref               TEXT NOT NULL DEFAULT '',
+        line_start        INTEGER,
+        line_end          INTEGER,
+        snippet           TEXT NOT NULL DEFAULT '',
+        speaker           TEXT NOT NULL DEFAULT '',
+        portrait_id       TEXT NOT NULL DEFAULT '',
+        art_id            TEXT NOT NULL DEFAULT '',
+        art_category      TEXT NOT NULL DEFAULT '',
+        timeline_event_id TEXT NOT NULL DEFAULT '',
+        year_from         INTEGER,
+        year_to           INTEGER,
+        is_parallel       INTEGER NOT NULL DEFAULT 0,
+        verdict           TEXT NOT NULL DEFAULT 'verified',
+        hex_q             INTEGER NOT NULL DEFAULT 0,
+        hex_r             INTEGER NOT NULL DEFAULT 0,
+        is_placed         INTEGER NOT NULL DEFAULT 1,
+        required_clues    INTEGER NOT NULL DEFAULT 0,
+        sort_order        INTEGER NOT NULL DEFAULT 0,
+        created_at        INTEGER NOT NULL,
+        updated_at        INTEGER NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_evidence_nodes_board ON evidence_nodes(board_id, sort_order)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_evidence_nodes_ref ON evidence_nodes(ref)',
+    );
+    await db.execute('''
+      CREATE TABLE evidence_edges (
+        id           TEXT PRIMARY KEY,
+        board_id     TEXT NOT NULL REFERENCES evidence_boards(id) ON DELETE CASCADE,
+        from_node_id TEXT NOT NULL,
+        to_node_id   TEXT NOT NULL,
+        kind         TEXT NOT NULL DEFAULT 'supports',
+        label        TEXT NOT NULL DEFAULT '',
+        is_grounded  INTEGER NOT NULL DEFAULT 0,
+        sort_order   INTEGER NOT NULL DEFAULT 0,
+        created_at   INTEGER NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_evidence_edges_board ON evidence_edges(board_id, sort_order)',
+    );
+    await db.execute('''
+      CREATE TABLE evidence_steps (
+        id                   TEXT PRIMARY KEY,
+        board_id             TEXT NOT NULL REFERENCES evidence_boards(id) ON DELETE CASCADE,
+        step_index           INTEGER NOT NULL,
+        action               TEXT NOT NULL DEFAULT 'appear',
+        target_node_ids_json TEXT NOT NULL DEFAULT '[]',
+        target_edge_ids_json TEXT NOT NULL DEFAULT '[]',
+        caption              TEXT NOT NULL DEFAULT '',
+        duration_ms          INTEGER NOT NULL DEFAULT 0,
+        camera_target_q      REAL,
+        camera_target_r      REAL,
+        camera_scale         REAL,
+        transform_from_id    TEXT,
+        transform_to_id      TEXT,
+        lag_ms               INTEGER NOT NULL DEFAULT 90
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_evidence_steps_board ON evidence_steps(board_id, step_index)',
     );
   },
 ];
@@ -980,6 +1092,297 @@ class UserDataStore {
     final rows =
         await db.rawQuery('SELECT COUNT(*) AS n FROM bookmarks $where', args);
     return rows.single['n']! as int;
+  }
+
+  // ─── Evidence Boards ────────────────────────────────────────────
+
+  /// Lists all Evidence Boards ordered by most recently updated, with real
+  /// node, edge, conflict, unplaced, and step counts.
+  Future<List<EvidenceBoardSummary>> listEvidenceBoards() async {
+    final db = await _database;
+    final boardRows = await db.query(
+      'evidence_boards',
+      orderBy: 'updated_at DESC, rowid DESC',
+    );
+    if (boardRows.isEmpty) return const [];
+
+    final nodeRows = await db.query(
+      'evidence_nodes',
+      orderBy: 'sort_order ASC, created_at ASC',
+    );
+    final edgeRows = await db.query(
+      'evidence_edges',
+      orderBy: 'sort_order ASC, created_at ASC',
+    );
+    final stepCountsRows = await db.rawQuery(
+      'SELECT board_id, COUNT(*) AS n FROM evidence_steps GROUP BY board_id',
+    );
+
+    final nodesByBoard = <String, List<EvidenceNode>>{};
+    for (final row in nodeRows) {
+      final node = EvidenceNode.fromRow(row);
+      (nodesByBoard[node.boardId] ??= []).add(node);
+    }
+    final edgesByBoard = <String, List<EvidenceEdge>>{};
+    for (final row in edgeRows) {
+      final edge = EvidenceEdge.fromRow(row);
+      (edgesByBoard[edge.boardId] ??= []).add(edge);
+    }
+    final stepCounts = <String, int>{
+      for (final row in stepCountsRows)
+        row['board_id']! as String: (row['n']! as num).toInt(),
+    };
+
+    return [
+      for (final row in boardRows)
+        () {
+          final board = EvidenceBoard.fromRow(row);
+          final nodes = nodesByBoard[board.id] ?? const <EvidenceNode>[];
+          final edges = edgesByBoard[board.id] ?? const <EvidenceEdge>[];
+          final snapshot = EvidenceBoardSnapshot(
+            board: board,
+            nodes: nodes,
+            edges: edges,
+          );
+          return EvidenceBoardSummary(
+            board: board,
+            nodeCount: nodes.length,
+            edgeCount: edges.length,
+            conflictCount: countBoardConflicts(snapshot),
+            unplacedCount: nodes.where((n) => !n.isPlaced).length,
+            stepCount: stepCounts[board.id] ?? 0,
+          );
+        }(),
+    ];
+  }
+
+  /// Loads one complete Evidence Board aggregate, or `null` if not found.
+  Future<EvidenceBoardSnapshot?> loadEvidenceBoard(String boardId) async {
+    final db = await _database;
+    final boardRows = await db.query(
+      'evidence_boards',
+      where: 'id = ?',
+      whereArgs: [boardId],
+      limit: 1,
+    );
+    if (boardRows.isEmpty) return null;
+
+    final board = EvidenceBoard.fromRow(boardRows.first);
+    final clusterRows = await db.query(
+      'evidence_clusters',
+      where: 'board_id = ?',
+      whereArgs: [boardId],
+      orderBy: 'sort_order ASC, rowid ASC',
+    );
+    final nodeRows = await db.query(
+      'evidence_nodes',
+      where: 'board_id = ?',
+      whereArgs: [boardId],
+      orderBy: 'sort_order ASC, created_at ASC, rowid ASC',
+    );
+    final edgeRows = await db.query(
+      'evidence_edges',
+      where: 'board_id = ?',
+      whereArgs: [boardId],
+      orderBy: 'sort_order ASC, created_at ASC, rowid ASC',
+    );
+    final stepRows = await db.query(
+      'evidence_steps',
+      where: 'board_id = ?',
+      whereArgs: [boardId],
+      orderBy: 'step_index ASC, rowid ASC',
+    );
+
+    return EvidenceBoardSnapshot(
+      board: board,
+      clusters: [for (final r in clusterRows) EvidenceCluster.fromRow(r)],
+      nodes: [for (final r in nodeRows) EvidenceNode.fromRow(r)],
+      edges: [for (final r in edgeRows) EvidenceEdge.fromRow(r)],
+      steps: [for (final r in stepRows) EvidenceStep.fromRow(r)],
+    );
+  }
+
+  /// Atomically persists an entire [EvidenceBoardSnapshot] (board metadata +
+  /// clusters, nodes, edges, and storyboard steps).
+  Future<void> saveEvidenceBoardSnapshot(EvidenceBoardSnapshot snapshot) async {
+    final db = await _database;
+    final now = _clock();
+    final boardId = snapshot.board.id;
+
+    await db.transaction((txn) async {
+      await txn.insert(
+        'evidence_boards',
+        snapshot.board.toRow(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      await txn.delete(
+        'evidence_clusters',
+        where: 'board_id = ?',
+        whereArgs: [boardId],
+      );
+      await txn.delete(
+        'evidence_nodes',
+        where: 'board_id = ?',
+        whereArgs: [boardId],
+      );
+      await txn.delete(
+        'evidence_edges',
+        where: 'board_id = ?',
+        whereArgs: [boardId],
+      );
+      await txn.delete(
+        'evidence_steps',
+        where: 'board_id = ?',
+        whereArgs: [boardId],
+      );
+
+      final batch = txn.batch();
+      for (final cluster in snapshot.clusters) {
+        batch.insert(
+          'evidence_clusters',
+          cluster.copyWith(boardId: boardId).toRow(fallbackNow: now),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      for (final node in snapshot.nodes) {
+        batch.insert(
+          'evidence_nodes',
+          node.copyWith(boardId: boardId).toRow(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      for (final edge in snapshot.edges) {
+        batch.insert(
+          'evidence_edges',
+          edge.copyWith(boardId: boardId).toRow(fallbackNow: now),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      for (final step in snapshot.steps) {
+        batch.insert(
+          'evidence_steps',
+          step.copyWith(boardId: boardId).toRow(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
+  /// Inserts or updates top-level board metadata without disturbing its child
+  /// clusters, nodes, edges, or steps.
+  Future<EvidenceBoard> upsertEvidenceBoard(EvidenceBoard board) async {
+    final db = await _database;
+    final now = _clock();
+    final updated = board.copyWith(updatedAt: now);
+    final changed = await db.update(
+      'evidence_boards',
+      {
+        'title': updated.title,
+        'subtitle': updated.subtitle,
+        'game_scope': updated.gameScope,
+        'auto_flow': updated.autoFlow.wireValue,
+        'updated_at': updated.updatedAt.millisecondsSinceEpoch,
+      },
+      where: 'id = ?',
+      whereArgs: [updated.id],
+    );
+    if (changed == 0) {
+      await db.insert('evidence_boards', updated.toRow());
+    }
+    return updated;
+  }
+
+  /// Deletes an Evidence Board and cascades cleanly to all child records.
+  Future<void> deleteEvidenceBoard(String boardId) async {
+    final db = await _database;
+    await db.transaction((txn) async {
+      await txn.delete(
+        'evidence_steps',
+        where: 'board_id = ?',
+        whereArgs: [boardId],
+      );
+      await txn.delete(
+        'evidence_edges',
+        where: 'board_id = ?',
+        whereArgs: [boardId],
+      );
+      await txn.delete(
+        'evidence_nodes',
+        where: 'board_id = ?',
+        whereArgs: [boardId],
+      );
+      await txn.delete(
+        'evidence_clusters',
+        where: 'board_id = ?',
+        whereArgs: [boardId],
+      );
+      await txn.delete(
+        'evidence_boards',
+        where: 'id = ?',
+        whereArgs: [boardId],
+      );
+    });
+  }
+
+  /// Appends [node] to [boardId] (dropping into the Unplaced Evidence Tray when
+  /// `node.isPlaced == false`) and bumps the board's `updated_at`.
+  Future<EvidenceNode> appendNodeToBoard(
+    String boardId,
+    EvidenceNode node,
+  ) async {
+    final db = await _database;
+    final now = _clock();
+    final saved = node.copyWith(boardId: boardId, updatedAt: now);
+    await db.transaction((txn) async {
+      await txn.insert(
+        'evidence_nodes',
+        saved.toRow(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      await txn.update(
+        'evidence_boards',
+        {'updated_at': now.millisecondsSinceEpoch},
+        where: 'id = ?',
+        whereArgs: [boardId],
+      );
+    });
+    return saved;
+  }
+
+  /// Finds all Evidence Board nodes across all boards referencing [ref] (used
+  /// for bidirectional cited-line markers in `StoryReaderPage`).
+  Future<List<({EvidenceBoard board, EvidenceNode node})>> findBoardNodesByRef(
+    String ref,
+  ) async {
+    final clean = ref.trim();
+    if (clean.isEmpty) return const [];
+    final db = await _database;
+    final nodeRows = await db.query(
+      'evidence_nodes',
+      where: 'ref = ?',
+      whereArgs: [clean],
+      orderBy: 'updated_at DESC, rowid DESC',
+    );
+    if (nodeRows.isEmpty) return const [];
+
+    final nodes = [for (final r in nodeRows) EvidenceNode.fromRow(r)];
+    final boardIds = {for (final n in nodes) n.boardId}.toList();
+    final placeholders = List.filled(boardIds.length, '?').join(', ');
+    final boardRows = await db.query(
+      'evidence_boards',
+      where: 'id IN ($placeholders)',
+      whereArgs: boardIds,
+    );
+    final boardsById = {
+      for (final r in boardRows)
+        r['id']! as String: EvidenceBoard.fromRow(r),
+    };
+    return [
+      for (final node in nodes)
+        if (boardsById.containsKey(node.boardId))
+          (board: boardsById[node.boardId]!, node: node),
+    ];
   }
 
   int _serial = 0;

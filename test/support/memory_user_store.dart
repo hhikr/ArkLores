@@ -1,3 +1,5 @@
+import 'package:arklores/core/evidence_board/evidence_board_models.dart';
+import 'package:arklores/core/evidence_board/evidence_consistency.dart';
 import 'package:arklores/core/userdata/library_ref.dart';
 import 'package:arklores/core/userdata/user_data_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -11,6 +13,7 @@ class MemoryUserStore extends UserDataStore {
   final Map<String, ReadingEntry> rows = {};
   final Map<String, UserMaterial> items = {};
   final Map<String, BookmarkEntry> bookmarks = {};
+  final Map<String, EvidenceBoardSnapshot> evidenceBoards = {};
   var _tick = 0;
 
   DateTime _now() => DateTime(2026, 10, 5).add(Duration(minutes: _tick++));
@@ -305,6 +308,90 @@ class MemoryUserStore extends UserDataStore {
   @override
   Future<int> bookmarkCount({String query = '', String? folderId}) async =>
       (await allBookmarks(query: query, folderId: folderId)).length;
+
+  @override
+  Future<List<EvidenceBoardSummary>> listEvidenceBoards() async {
+    final snapshots = evidenceBoards.values.toList()
+      ..sort((a, b) => b.board.updatedAt.compareTo(a.board.updatedAt));
+    return [
+      for (final snap in snapshots)
+        EvidenceBoardSummary(
+          board: snap.board,
+          nodeCount: snap.nodes.length,
+          edgeCount: snap.edges.length,
+          conflictCount: countBoardConflicts(snap),
+          unplacedCount: snap.unplacedNodes.length,
+          stepCount: snap.steps.length,
+        ),
+    ];
+  }
+
+  @override
+  Future<EvidenceBoardSnapshot?> loadEvidenceBoard(String boardId) async =>
+      evidenceBoards[boardId];
+
+  @override
+  Future<void> saveEvidenceBoardSnapshot(EvidenceBoardSnapshot snapshot) async {
+    evidenceBoards[snapshot.board.id] = snapshot;
+  }
+
+  @override
+  Future<EvidenceBoard> upsertEvidenceBoard(EvidenceBoard board) async {
+    final updated = board.copyWith(updatedAt: _now());
+    final existing = evidenceBoards[board.id];
+    if (existing == null) {
+      evidenceBoards[board.id] = EvidenceBoardSnapshot(board: updated);
+    } else {
+      evidenceBoards[board.id] = existing.copyWith(board: updated);
+    }
+    return updated;
+  }
+
+  @override
+  Future<void> deleteEvidenceBoard(String boardId) async {
+    evidenceBoards.remove(boardId);
+  }
+
+  @override
+  Future<EvidenceNode> appendNodeToBoard(
+    String boardId,
+    EvidenceNode node,
+  ) async {
+    final now = _now();
+    final saved = node.copyWith(boardId: boardId, updatedAt: now);
+    final existing = evidenceBoards[boardId];
+    if (existing == null) {
+      throw StateError('Evidence board not found: $boardId');
+    }
+    final nextNodes = [
+      for (final n in existing.nodes)
+        if (n.id != saved.id) n,
+      saved,
+    ];
+    evidenceBoards[boardId] = existing.copyWith(
+      board: existing.board.copyWith(updatedAt: now),
+      nodes: nextNodes,
+    );
+    return saved;
+  }
+
+  @override
+  Future<List<({EvidenceBoard board, EvidenceNode node})>> findBoardNodesByRef(
+    String ref,
+  ) async {
+    final clean = ref.trim();
+    if (clean.isEmpty) return const [];
+    final hits = <({EvidenceBoard board, EvidenceNode node})>[];
+    for (final snap in evidenceBoards.values) {
+      for (final node in snap.nodes) {
+        if (node.ref.trim() == clean) {
+          hits.add((board: snap.board, node: node));
+        }
+      }
+    }
+    hits.sort((a, b) => b.node.updatedAt.compareTo(a.node.updatedAt));
+    return hits;
+  }
 
   @override
   Future<void> close() async {}

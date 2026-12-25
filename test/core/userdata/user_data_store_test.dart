@@ -569,7 +569,7 @@ void main() {
       await store.close();
       final db = await databaseFactoryFfi.openDatabase(path);
       expect(await db.getVersion(), userDataSchemaVersion);
-      expect(userDataSchemaVersion, 6);
+      expect(userDataSchemaVersion, 7);
       await db.close();
     });
 
