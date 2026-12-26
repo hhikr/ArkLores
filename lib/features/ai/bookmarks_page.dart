@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/evidence_board/evidence_board_provider.dart';
 import '../../core/gamedata/game.dart';
 import '../../core/library/library_provider.dart';
 import '../../core/userdata/library_ref.dart';
@@ -12,6 +13,7 @@ import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/ef_widgets.dart';
 import '../../shared/widgets/page_frame.dart';
 import '../../shared/widgets/search_marks.dart';
+import '../evidence_board/evidence_router.dart' show openEvidenceBoardPage;
 import '../library/library_pages.dart' show gameLabel, pushLibraryPage;
 import '../library/library_widgets.dart';
 import '../library/story_cover_tile.dart';
@@ -146,13 +148,20 @@ class _BookmarksPageState extends ConsumerState<BookmarksPage> {
                 ),
             ],
           ),
-        if ((page?.valueOrNull?.count ?? 0) > 0)
+        if ((page?.valueOrNull?.count ?? 0) > 0) ...[
+          SquareIconButton(
+            key: const ValueKey('bookmarks-to-board'),
+            tooltip: t.evidenceGenerateFromBookmarks,
+            icon: Icons.hub_sharp,
+            onPressed: () => _generateEvidenceBoard(filter),
+          ),
           SquareIconButton(
             key: const ValueKey('bookmarks-export'),
             tooltip: t.bookmarkExportMaterial,
             icon: Icons.note_add_sharp,
             onPressed: () => _exportToMaterials(filter),
           ),
+        ],
         if (total > 0 && widget.title == null && _tab == _Tab.all)
           AppButton(
             t.bookmarkClearAll,
@@ -621,6 +630,27 @@ class _BookmarksPageState extends ConsumerState<BookmarksPage> {
     if (mounted) {
       showToast(context, context.t.bookmarkExported);
     }
+  }
+
+  Future<void> _generateEvidenceBoard(_Filter filter) async {
+    final store = await ref.read(userDataStoreProvider.future);
+    final entries = await _matching(store, filter);
+    if (entries.isEmpty || !mounted) return;
+    final folders = await ref.read(bookmarkFoldersProvider.future);
+    if (!mounted) return;
+    final folderNames = {for (final f in folders) f.id: f.name};
+    final baseTitle = widget.title?.trim().isNotEmpty == true
+        ? widget.title!.trim()
+        : context.t.bookmarksTitle;
+    final snap =
+        await ref.read(evidenceBoardsProvider.notifier).createFromBookmarks(
+              title: baseTitle,
+              bookmarks: entries,
+              folderNames: folderNames,
+            );
+    if (!mounted) return;
+    showToast(context, context.t.evidenceGeneratedFromBookmarks(entries.length));
+    await openEvidenceBoardPage(context, snap.board.id);
   }
 
   String _time(DateTime at) {

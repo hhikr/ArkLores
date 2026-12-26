@@ -23,7 +23,9 @@ import '../../shared/widgets/page_frame.dart';
 import '../../shared/widgets/search_marks.dart';
 import 'evidence_board_page.dart';
 import 'evidence_editors.dart';
+import 'evidence_l10n.dart';
 import 'evidence_painters.dart';
+import 'evidence_router.dart';
 
 /// Hub listing all saved Evidence Boards with instant template creation and
 /// `.arkboard.json` package import.
@@ -131,7 +133,7 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
         code: 'BOARD ACTIONS',
         children: [
           ActionRow(
-            label: '重命名',
+            label: evidenceL10n(context).evidenceBoardRename,
             icon: Icons.edit_sharp,
             onTap: () {
               Navigator.of(ctx).pop();
@@ -139,7 +141,7 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
             },
           ),
           ActionRow(
-            label: '复制副本',
+            label: evidenceL10n(context).evidenceBoardDuplicate,
             icon: Icons.content_copy_sharp,
             onTap: () async {
               Navigator.of(ctx).pop();
@@ -147,12 +149,15 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
                   .read(evidenceBoardsProvider.notifier)
                   .duplicateBoard(summary.board.id);
               if (copy != null && mounted) {
-                showToast(context, '已创建副本「${copy.board.title}」');
+                showToast(
+                  context,
+                  '${evidenceL10n(context).evidenceBoardDuplicate}: ${copy.board.title}',
+                );
               }
             },
           ),
           ActionRow(
-            label: '导出与分享',
+            label: evidenceL10n(context).evidenceBoardExport,
             icon: Icons.ios_share_sharp,
             onTap: () async {
               Navigator.of(ctx).pop();
@@ -163,21 +168,23 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
               await showEvidenceShareSheet(
                 context,
                 snapshot: state.snapshot,
-                onSaveMarkdownToMaterials: widget.onSaveMarkdownToMaterials,
+                onSaveMarkdownToMaterials: widget.onSaveMarkdownToMaterials ??
+                    (ctx2, snap, md) =>
+                        saveEvidenceMarkdownToMaterials(ctx2, ref, snap, md),
               );
             },
           ),
           ActionRow(
-            label: '删除证据板',
+            label: evidenceL10n(context).evidenceBoardDelete,
             icon: Icons.delete_sharp,
             danger: true,
             onTap: () async {
               Navigator.of(ctx).pop();
+              final t = evidenceL10n(context);
               final ok = await confirmAction(
                 context,
-                title: '永久删除「${summary.board.title}」？',
-                message: '将移除该证据板中的全部节点、连线与自定义分镜，无法撤销。',
-                confirm: '删除',
+                title: t.evidenceBoardDeleteConfirm(summary.board.title),
+                confirm: t.evidenceBoardDelete,
                 danger: true,
               );
               if (ok && mounted) {
@@ -195,31 +202,32 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = ref.watch(themeProvider);
+    final t = evidenceL10n(context);
     final asyncBoards = ref.watch(evidenceBoardsProvider);
 
     return PageScaffold(
-      title: '证据板',
+      title: t.evidenceBoardsTitle,
       code: 'EVIDENCE BOARDS',
       actions: [
         SquareIconButton(
           key: const ValueKey('hub-import-btn'),
           icon: Icons.file_upload_sharp,
-          tooltip: '导入 .arkboard.json',
+          tooltip: t.evidenceBoardImport,
           onPressed: _importArkboardSheet,
         ),
         SquareIconButton(
           key: const ValueKey('hub-create-btn'),
           icon: Icons.add_sharp,
-          tooltip: '新建证据板',
+          tooltip: t.evidenceBoardCreate,
           filled: true,
           onPressed: () => _createBoardDialog(),
         ),
       ],
       body: asyncBoards.when(
-        loading: () => const LoadingView(label: '读取证据板列表'),
+        loading: () => LoadingView(label: t.evidenceBoardLoading),
         error: (err, _) => Padding(
           padding: const EdgeInsets.all(16),
-          child: NoticeBox('加载证据板列表失败：$err'),
+          child: NoticeBox('${t.evidenceBoardLoadFailed}: $err'),
         ),
         data: (boards) {
           final q = _query.trim().toLowerCase();
@@ -254,19 +262,29 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
                   padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
                   child: Row(
                     children: [
-                      Expanded(child: Figure('${boards.length}', '证据板')),
-                      Expanded(child: Figure('$totalNodes', '总线索')),
+                      Expanded(
+                        child: Figure(
+                          '${boards.length}',
+                          t.evidenceBoardMetricBoards,
+                        ),
+                      ),
+                      Expanded(
+                        child: Figure(
+                          '$totalNodes',
+                          t.evidenceBoardMetricNodes,
+                        ),
+                      ),
                       Expanded(
                         child: Figure(
                           '$totalUnplaced',
-                          '待布证',
+                          t.evidenceBoardMetricUnplaced,
                           alert: totalUnplaced > 0,
                         ),
                       ),
                       Expanded(
                         child: Figure(
                           '$totalConflicts',
-                          '冲突预警',
+                          t.evidenceBoardMetricConflicts,
                           alert: totalConflicts > 0,
                         ),
                       ),
@@ -296,7 +314,7 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
                           controller: _searchCtrl,
                           style: theme.text(14, color: theme.textPrimary),
                           decoration: InputDecoration(
-                            hintText: '筛选证据板名称或副标…',
+                            hintText: t.evidenceBoardsSearchHint,
                             hintStyle: theme.text(13, color: theme.textMuted),
                             border: InputBorder.none,
                             isDense: true,
@@ -309,7 +327,7 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
                       if (_query.isNotEmpty)
                         SquareIconButton(
                           icon: Icons.close_sharp,
-                          tooltip: '清空搜索',
+                          tooltip: t.evidenceCancel,
                           size: 18,
                           onPressed: () {
                             _searchCtrl.clear();
@@ -323,32 +341,32 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
 
                 if (boards.isEmpty) ...[
                   EmptyState(
-                    title: '还没有证据板',
-                    text: '从下方无剧透骨架快速开局，或导入同好分享的 .arkboard.json 演示包。',
+                    title: t.evidenceBoardsTitle,
+                    text: t.evidenceBoardsEmpty,
                     action: Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       alignment: WrapAlignment.center,
                       children: [
                         AppButton(
-                          '新建证据板',
+                          t.evidenceBoardCreate,
                           kind: ButtonKind.go,
                           icon: Icons.add_sharp,
                           onPressed: () => _createBoardDialog(),
                         ),
                         AppButton(
-                          '导入 .arkboard.json',
+                          t.evidenceBoardImport,
                           icon: Icons.file_upload_sharp,
                           onPressed: _importArkboardSheet,
                         ),
                       ],
                     ),
                   ),
-                  const SectionTitle(
-                    title: '通用考据模板',
+                  SectionTitle(
+                    title: t.evidenceBoardTemplates,
                     code: 'STARTER TEMPLATES',
                     size: 17,
-                    padding: EdgeInsets.only(top: 12, bottom: 8),
+                    padding: const EdgeInsets.only(top: 12, bottom: 8),
                   ),
                   for (final tpl in evidenceStarterTemplates)
                     Padding(
@@ -356,9 +374,9 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
                       child: _buildTemplateCard(theme, tpl),
                     ),
                 ] else if (filtered.isEmpty) ...[
-                  const EmptyState(
-                    title: '未找到匹配的证据板',
-                    text: '尝试更换关键词，或点击右上角新建一块证据板。',
+                  EmptyState(
+                    title: t.evidenceBoardsTitle,
+                    text: t.evidenceBoardsSearchHint,
                   ),
                 ] else ...[
                   for (final summary in filtered)
@@ -366,11 +384,11 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
                       padding: const EdgeInsets.only(bottom: 10),
                       child: _buildBoardCard(theme, summary),
                     ),
-                  const SectionTitle(
-                    title: '从通用模板快速新建',
+                  SectionTitle(
+                    title: t.evidenceBoardTemplates,
                     code: 'QUICK TEMPLATES',
                     size: 16,
-                    padding: EdgeInsets.only(top: 14, bottom: 8),
+                    padding: const EdgeInsets.only(top: 14, bottom: 8),
                   ),
                   Wrap(
                     spacing: 8,
@@ -378,7 +396,7 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
                     children: [
                       for (final tpl in evidenceStarterTemplates)
                         AppButton(
-                          tpl.title,
+                          localizedTemplateCopy(context, tpl.key).title,
                           small: true,
                           icon: Icons.add_sharp,
                           onPressed: () =>
@@ -399,6 +417,7 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
     AppThemeTokens theme,
     EvidenceStarterTemplateInfo tpl,
   ) {
+    final copy = localizedTemplateCopy(context, tpl.key);
     return GestureDetector(
       key: ValueKey('hub-template-${tpl.key}'),
       behavior: HitTestBehavior.opaque,
@@ -423,10 +442,10 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
                       style: theme.label(size: 12, color: theme.textSecondary),
                     ),
                     const SizedBox(height: 2),
-                    Text(tpl.title, style: theme.heading(15)),
+                    Text(copy.title, style: theme.heading(15)),
                     const SizedBox(height: 2),
                     Text(
-                      tpl.description,
+                      copy.description,
                       style: theme.text(
                         13,
                         color: theme.textSecondary,
@@ -523,7 +542,8 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
-                              '${summary.nodeCount} 节点',
+                              evidenceL10n(context)
+                                  .evidenceBoardNodeCount(summary.nodeCount),
                               style: theme.field(
                                 size: 12.5,
                                 weight: 600,
@@ -531,7 +551,8 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
                               ),
                             ),
                             Text(
-                              '${summary.edgeCount} 连线',
+                              evidenceL10n(context)
+                                  .evidenceBoardEdgeCount(summary.edgeCount),
                               style: theme.field(
                                 size: 12.5,
                                 color: theme.textSecondary,
@@ -539,12 +560,16 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
                             ),
                             if (summary.unplacedCount > 0)
                               IndexTag(
-                                '待布 ${summary.unplacedCount}',
+                                evidenceL10n(context).evidenceBoardUnplacedCount(
+                                  summary.unplacedCount,
+                                ),
                                 current: true,
                               ),
                             if (summary.conflictCount > 0)
                               IndexTag(
-                                '冲突 ${summary.conflictCount}',
+                                evidenceL10n(context).evidenceBoardConflictCount(
+                                  summary.conflictCount,
+                                ),
                                 current: true,
                               ),
                           ],
@@ -554,7 +579,7 @@ class _EvidenceBoardsPageState extends ConsumerState<EvidenceBoardsPage> {
                   ),
                   SquareIconButton(
                     icon: Icons.more_vert_sharp,
-                    tooltip: '更多操作',
+                    tooltip: evidenceL10n(context).evidenceMore,
                     onPressed: () => _openBoardMenu(summary),
                   ),
                 ],

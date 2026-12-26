@@ -4201,6 +4201,822 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} bookmarks'**
   String bookmarkCount(int count);
+
+  /// No description provided for @evidenceBoardsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Evidence Boards'**
+  String get evidenceBoardsTitle;
+
+  /// No description provided for @evidenceBoardsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Spatial hex deduction boards, linked citations, and playable briefings'**
+  String get evidenceBoardsSubtitle;
+
+  /// No description provided for @evidenceBoardsSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search boards, titles, or notes'**
+  String get evidenceBoardsSearchHint;
+
+  /// No description provided for @evidenceBoardsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No evidence boards yet. Start from a template, bookmarks, or an Ask answer.'**
+  String get evidenceBoardsEmpty;
+
+  /// No description provided for @evidenceBoardCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'New Board'**
+  String get evidenceBoardCreate;
+
+  /// No description provided for @evidenceBoardImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Import .arkboard.json'**
+  String get evidenceBoardImport;
+
+  /// No description provided for @evidenceBoardTemplates.
+  ///
+  /// In en, this message translates to:
+  /// **'Starter Templates'**
+  String get evidenceBoardTemplates;
+
+  /// No description provided for @evidenceBoardMetricBoards.
+  ///
+  /// In en, this message translates to:
+  /// **'Boards'**
+  String get evidenceBoardMetricBoards;
+
+  /// No description provided for @evidenceBoardMetricNodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Nodes'**
+  String get evidenceBoardMetricNodes;
+
+  /// No description provided for @evidenceBoardMetricConflicts.
+  ///
+  /// In en, this message translates to:
+  /// **'Conflicts'**
+  String get evidenceBoardMetricConflicts;
+
+  /// No description provided for @evidenceBoardMetricUnplaced.
+  ///
+  /// In en, this message translates to:
+  /// **'Unplaced'**
+  String get evidenceBoardMetricUnplaced;
+
+  /// No description provided for @evidenceBoardNodeCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} nodes'**
+  String evidenceBoardNodeCount(int count);
+
+  /// No description provided for @evidenceBoardEdgeCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} links'**
+  String evidenceBoardEdgeCount(int count);
+
+  /// No description provided for @evidenceBoardConflictCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} conflicts'**
+  String evidenceBoardConflictCount(int count);
+
+  /// No description provided for @evidenceBoardUnplacedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} unplaced'**
+  String evidenceBoardUnplacedCount(int count);
+
+  /// No description provided for @evidenceBoardRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get evidenceBoardRename;
+
+  /// No description provided for @evidenceBoardDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate'**
+  String get evidenceBoardDuplicate;
+
+  /// No description provided for @evidenceBoardExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Export / Share'**
+  String get evidenceBoardExport;
+
+  /// No description provided for @evidenceBoardDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get evidenceBoardDelete;
+
+  /// No description provided for @evidenceBoardDeleteConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete board “{title}” and all its nodes and links?'**
+  String evidenceBoardDeleteConfirm(String title);
+
+  /// No description provided for @evidenceBoardImported.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported board “{title}”'**
+  String evidenceBoardImported(String title);
+
+  /// No description provided for @evidenceBoardImportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Import failed: {reason}'**
+  String evidenceBoardImportFailed(String reason);
+
+  /// No description provided for @evidenceBoardLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading evidence board'**
+  String get evidenceBoardLoading;
+
+  /// No description provided for @evidenceBoardLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load'**
+  String get evidenceBoardLoadFailed;
+
+  /// No description provided for @evidenceViewCanvas.
+  ///
+  /// In en, this message translates to:
+  /// **'Canvas'**
+  String get evidenceViewCanvas;
+
+  /// No description provided for @evidenceViewOutline.
+  ///
+  /// In en, this message translates to:
+  /// **'Outline'**
+  String get evidenceViewOutline;
+
+  /// No description provided for @evidenceViewTimeline.
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline'**
+  String get evidenceViewTimeline;
+
+  /// No description provided for @evidenceAddNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Node'**
+  String get evidenceAddNode;
+
+  /// No description provided for @evidenceUnplacedTray.
+  ///
+  /// In en, this message translates to:
+  /// **'Unplaced Tray'**
+  String get evidenceUnplacedTray;
+
+  /// No description provided for @evidenceUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get evidenceUndo;
+
+  /// No description provided for @evidenceRedo.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get evidenceRedo;
+
+  /// No description provided for @evidenceUndone.
+  ///
+  /// In en, this message translates to:
+  /// **'Undid last change'**
+  String get evidenceUndone;
+
+  /// No description provided for @evidenceRedone.
+  ///
+  /// In en, this message translates to:
+  /// **'Redid change'**
+  String get evidenceRedone;
+
+  /// No description provided for @evidenceFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter & Search'**
+  String get evidenceFilter;
+
+  /// No description provided for @evidenceTidy.
+  ///
+  /// In en, this message translates to:
+  /// **'Hex Tidy'**
+  String get evidenceTidy;
+
+  /// No description provided for @evidencePlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get evidencePlay;
+
+  /// No description provided for @evidenceRotate.
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Landscape'**
+  String get evidenceRotate;
+
+  /// No description provided for @evidenceSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search titles, quotes, speakers, or refs'**
+  String get evidenceSearchHint;
+
+  /// No description provided for @evidenceLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Link'**
+  String get evidenceLink;
+
+  /// No description provided for @evidenceLinkBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Link mode: tap a target node or an empty hex to create and link'**
+  String get evidenceLinkBanner;
+
+  /// No description provided for @evidenceLinkCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Link created'**
+  String get evidenceLinkCreated;
+
+  /// No description provided for @evidenceLinkReverse.
+  ///
+  /// In en, this message translates to:
+  /// **'Flip'**
+  String get evidenceLinkReverse;
+
+  /// No description provided for @evidenceLinkConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm Link'**
+  String get evidenceLinkConfirm;
+
+  /// No description provided for @evidenceSpotlight.
+  ///
+  /// In en, this message translates to:
+  /// **'Spotlight'**
+  String get evidenceSpotlight;
+
+  /// No description provided for @evidenceSpotlightActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Spotlight active · showing connected chain'**
+  String get evidenceSpotlightActive;
+
+  /// No description provided for @evidenceSpotlightExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit'**
+  String get evidenceSpotlightExit;
+
+  /// No description provided for @evidenceMultiSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-Select'**
+  String get evidenceMultiSelect;
+
+  /// No description provided for @evidenceSelectedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String evidenceSelectedCount(int count);
+
+  /// No description provided for @evidenceClearSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Deselect'**
+  String get evidenceClearSelection;
+
+  /// No description provided for @evidenceOpenSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Source'**
+  String get evidenceOpenSource;
+
+  /// No description provided for @evidenceAskAi.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask AI'**
+  String get evidenceAskAi;
+
+  /// No description provided for @evidenceEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get evidenceEdit;
+
+  /// No description provided for @evidenceInspect.
+  ///
+  /// In en, this message translates to:
+  /// **'Inspect'**
+  String get evidenceInspect;
+
+  /// No description provided for @evidenceMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get evidenceMore;
+
+  /// No description provided for @evidenceCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get evidenceCancel;
+
+  /// No description provided for @evidenceSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get evidenceSave;
+
+  /// No description provided for @evidenceConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get evidenceConfirm;
+
+  /// No description provided for @evidenceBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get evidenceBack;
+
+  /// No description provided for @evidenceKindQuote.
+  ///
+  /// In en, this message translates to:
+  /// **'Quote'**
+  String get evidenceKindQuote;
+
+  /// No description provided for @evidenceKindCharacter.
+  ///
+  /// In en, this message translates to:
+  /// **'Character'**
+  String get evidenceKindCharacter;
+
+  /// No description provided for @evidenceKindCg.
+  ///
+  /// In en, this message translates to:
+  /// **'CG / Scene'**
+  String get evidenceKindCg;
+
+  /// No description provided for @evidenceKindTimeline.
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline'**
+  String get evidenceKindTimeline;
+
+  /// No description provided for @evidenceKindHypothesis.
+  ///
+  /// In en, this message translates to:
+  /// **'Hypothesis'**
+  String get evidenceKindHypothesis;
+
+  /// No description provided for @evidenceKindConclusion.
+  ///
+  /// In en, this message translates to:
+  /// **'Conclusion'**
+  String get evidenceKindConclusion;
+
+  /// No description provided for @evidenceEdgeSupports.
+  ///
+  /// In en, this message translates to:
+  /// **'Supports'**
+  String get evidenceEdgeSupports;
+
+  /// No description provided for @evidenceEdgeTimeline.
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline'**
+  String get evidenceEdgeTimeline;
+
+  /// No description provided for @evidenceEdgeContradicts.
+  ///
+  /// In en, this message translates to:
+  /// **'Contradicts'**
+  String get evidenceEdgeContradicts;
+
+  /// No description provided for @evidenceEdgeIdentity.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity'**
+  String get evidenceEdgeIdentity;
+
+  /// No description provided for @evidenceEdgeHypothesis.
+  ///
+  /// In en, this message translates to:
+  /// **'Provisional'**
+  String get evidenceEdgeHypothesis;
+
+  /// No description provided for @evidenceVerdictUnverified.
+  ///
+  /// In en, this message translates to:
+  /// **'Unverified'**
+  String get evidenceVerdictUnverified;
+
+  /// No description provided for @evidenceVerdictVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified'**
+  String get evidenceVerdictVerified;
+
+  /// No description provided for @evidenceVerdictDisputed.
+  ///
+  /// In en, this message translates to:
+  /// **'Disputed'**
+  String get evidenceVerdictDisputed;
+
+  /// No description provided for @evidenceVerdictRefuted.
+  ///
+  /// In en, this message translates to:
+  /// **'Refuted'**
+  String get evidenceVerdictRefuted;
+
+  /// No description provided for @evidenceActionAppear.
+  ///
+  /// In en, this message translates to:
+  /// **'Create'**
+  String get evidenceActionAppear;
+
+  /// No description provided for @evidenceActionFocus.
+  ///
+  /// In en, this message translates to:
+  /// **'Focus'**
+  String get evidenceActionFocus;
+
+  /// No description provided for @evidenceActionReveal.
+  ///
+  /// In en, this message translates to:
+  /// **'Reveal'**
+  String get evidenceActionReveal;
+
+  /// No description provided for @evidenceActionRefute.
+  ///
+  /// In en, this message translates to:
+  /// **'Refute'**
+  String get evidenceActionRefute;
+
+  /// No description provided for @evidenceActionOverview.
+  ///
+  /// In en, this message translates to:
+  /// **'Overview'**
+  String get evidenceActionOverview;
+
+  /// No description provided for @evidenceFlowTopo.
+  ///
+  /// In en, this message translates to:
+  /// **'Causal Topo'**
+  String get evidenceFlowTopo;
+
+  /// No description provided for @evidenceFlowTimeline.
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline'**
+  String get evidenceFlowTimeline;
+
+  /// No description provided for @evidenceFlowCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Created'**
+  String get evidenceFlowCreated;
+
+  /// No description provided for @evidenceTidyCausal.
+  ///
+  /// In en, this message translates to:
+  /// **'Causal Flow'**
+  String get evidenceTidyCausal;
+
+  /// No description provided for @evidenceTidyChrono.
+  ///
+  /// In en, this message translates to:
+  /// **'Chronological'**
+  String get evidenceTidyChrono;
+
+  /// No description provided for @evidenceTidyCluster.
+  ///
+  /// In en, this message translates to:
+  /// **'Cluster Islands'**
+  String get evidenceTidyCluster;
+
+  /// No description provided for @evidenceSaveToMaterials.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to My Materials'**
+  String get evidenceSaveToMaterials;
+
+  /// No description provided for @evidenceSavedToMaterials.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved Markdown to My Materials'**
+  String get evidenceSavedToMaterials;
+
+  /// No description provided for @evidencePlaybackManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual'**
+  String get evidencePlaybackManual;
+
+  /// No description provided for @evidencePlaybackAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get evidencePlaybackAuto;
+
+  /// No description provided for @evidencePlaybackClean.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean'**
+  String get evidencePlaybackClean;
+
+  /// No description provided for @evidencePlaybackPrev.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous step'**
+  String get evidencePlaybackPrev;
+
+  /// No description provided for @evidencePlaybackNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next step'**
+  String get evidencePlaybackNext;
+
+  /// No description provided for @evidencePlaybackPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get evidencePlaybackPause;
+
+  /// No description provided for @evidencePlaybackResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get evidencePlaybackResume;
+
+  /// No description provided for @evidencePlaybackExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit playback'**
+  String get evidencePlaybackExit;
+
+  /// No description provided for @evidencePlaybackFilmstrip.
+  ///
+  /// In en, this message translates to:
+  /// **'Filmstrip'**
+  String get evidencePlaybackFilmstrip;
+
+  /// No description provided for @evidencePlaybackResetAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset Auto-Flow'**
+  String get evidencePlaybackResetAuto;
+
+  /// No description provided for @evidencePlaybackAddStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Step'**
+  String get evidencePlaybackAddStep;
+
+  /// No description provided for @evidencePlaybackEditStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Step'**
+  String get evidencePlaybackEditStep;
+
+  /// No description provided for @evidencePlaybackDeleteStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Step'**
+  String get evidencePlaybackDeleteStep;
+
+  /// No description provided for @evidencePlaybackMoveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move earlier'**
+  String get evidencePlaybackMoveUp;
+
+  /// No description provided for @evidencePlaybackMoveDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move later'**
+  String get evidencePlaybackMoveDown;
+
+  /// No description provided for @evidencePlaybackCleanHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap center to pause · Double-tap or Back to exit'**
+  String get evidencePlaybackCleanHint;
+
+  /// No description provided for @evidencePlaybackPausedInspect.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused · tap a card to inspect source'**
+  String get evidencePlaybackPausedInspect;
+
+  /// No description provided for @evidencePlaybackJumpSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Jump to Source'**
+  String get evidencePlaybackJumpSource;
+
+  /// No description provided for @evidencePlaybackNoSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'Add at least one placed node before playing'**
+  String get evidencePlaybackNoSteps;
+
+  /// No description provided for @evidencePlaybackDurationMs.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration (ms, 0 = auto)'**
+  String get evidencePlaybackDurationMs;
+
+  /// No description provided for @evidencePlaybackCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'Step caption'**
+  String get evidencePlaybackCaption;
+
+  /// No description provided for @evidencePlaybackTargetNodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Target nodes'**
+  String get evidencePlaybackTargetNodes;
+
+  /// No description provided for @evidencePlaybackSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback speed'**
+  String get evidencePlaybackSpeed;
+
+  /// No description provided for @evidenceEntrySummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{boards} boards · {nodes} nodes'**
+  String evidenceEntrySummary(int boards, int nodes);
+
+  /// No description provided for @evidenceEntryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Organize quotes, timelines, and theories on a hex canvas'**
+  String get evidenceEntryEmpty;
+
+  /// No description provided for @evidenceEntryOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get evidenceEntryOpen;
+
+  /// No description provided for @evidencePinToBoard.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin to Evidence Board'**
+  String get evidencePinToBoard;
+
+  /// No description provided for @evidencePinnedToBoard.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned to “{title}” Unplaced Tray'**
+  String evidencePinnedToBoard(String title);
+
+  /// No description provided for @evidencePinPickBoard.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin to Evidence Board'**
+  String get evidencePinPickBoard;
+
+  /// No description provided for @evidencePinNewBoard.
+  ///
+  /// In en, this message translates to:
+  /// **'Create New Board & Pin'**
+  String get evidencePinNewBoard;
+
+  /// No description provided for @evidencePinGoToBoard.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Board'**
+  String get evidencePinGoToBoard;
+
+  /// No description provided for @evidenceGenerateFromBookmarks.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate Evidence Board'**
+  String get evidenceGenerateFromBookmarks;
+
+  /// No description provided for @evidenceGeneratedFromBookmarks.
+  ///
+  /// In en, this message translates to:
+  /// **'Generated board from {count} bookmarks'**
+  String evidenceGeneratedFromBookmarks(int count);
+
+  /// No description provided for @evidenceAddToBoard.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to Board'**
+  String get evidenceAddToBoard;
+
+  /// No description provided for @evidenceConvertToBoard.
+  ///
+  /// In en, this message translates to:
+  /// **'To Evidence Board'**
+  String get evidenceConvertToBoard;
+
+  /// No description provided for @evidenceConvertToBoardHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Convert this answer and its citations into a playable evidence board (0 tokens)'**
+  String get evidenceConvertToBoardHint;
+
+  /// No description provided for @evidencePasteBackToBoard.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste to Board'**
+  String get evidencePasteBackToBoard;
+
+  /// No description provided for @evidencePasteBackToBoardHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Append verified findings back to the source evidence board'**
+  String get evidencePasteBackToBoardHint;
+
+  /// No description provided for @evidencePastedBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Appended {count} findings to “{title}”'**
+  String evidencePastedBack(int count, String title);
+
+  /// No description provided for @evidenceCitedOnBoard.
+  ///
+  /// In en, this message translates to:
+  /// **'Cited in {count} evidence board(s)'**
+  String evidenceCitedOnBoard(int count);
+
+  /// No description provided for @evidenceSourceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No jumpable source attached to this card'**
+  String get evidenceSourceUnavailable;
+
+  /// No description provided for @evidenceAiReturnBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying for board “{title}”'**
+  String evidenceAiReturnBanner(String title);
+
+  /// No description provided for @evidenceTemplateBlankTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Blank Board'**
+  String get evidenceTemplateBlankTitle;
+
+  /// No description provided for @evidenceTemplateBlankDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Start from a clean hex grid for freeform note-taking.'**
+  String get evidenceTemplateBlankDesc;
+
+  /// No description provided for @evidenceTemplateCorroborationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-Source Corroboration'**
+  String get evidenceTemplateCorroborationTitle;
+
+  /// No description provided for @evidenceTemplateCorroborationDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'3 source cards converging on 1 conclusion for cross-checking.'**
+  String get evidenceTemplateCorroborationDesc;
+
+  /// No description provided for @evidenceTemplateTimelineTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline Consistency Audit'**
+  String get evidenceTemplateTimelineTitle;
+
+  /// No description provided for @evidenceTemplateTimelineDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare main and side chronologies to spot temporal inversions.'**
+  String get evidenceTemplateTimelineDesc;
+
+  /// No description provided for @evidenceTemplateIdentityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Character & Dossier Compare'**
+  String get evidenceTemplateIdentityTitle;
+
+  /// No description provided for @evidenceTemplateIdentityDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Contrast two dossiers and citations to test a hypothesis.'**
+  String get evidenceTemplateIdentityDesc;
 }
 
 class _AppLocalizationsDelegate

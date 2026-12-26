@@ -26,10 +26,13 @@ import '../library/hex_graph/hex_graph_viewport.dart';
 import '../library/hex_graph/immersive_graph_scope.dart';
 import 'evidence_canvas.dart';
 import 'evidence_editors.dart';
+import 'evidence_l10n.dart';
 import 'evidence_node_card.dart';
 import 'evidence_outline_view.dart';
 import 'evidence_painters.dart';
+import 'evidence_router.dart';
 import 'evidence_timeline_view.dart';
+import 'playback/playback_controls.dart';
 
 /// Active Tri-View projection mode sharing one [EvidenceBoardState].
 enum EvidenceBoardViewMode { canvas, outline, timeline }
@@ -529,20 +532,36 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
                   ),
                 ),
 
-              // Optional M3 Manim Playback Overlay Host
-              if (_playbackActive && widget.playbackOverlayBuilder != null)
+              // Manim Playback Overlay Host (default M3 overlay or custom override)
+              if (_playbackActive)
                 Positioned.fill(
-                  child: widget.playbackOverlayBuilder!(
-                    context,
-                    state,
-                    _camera,
-                    metrics,
-                    () => setState(() {
-                      _playbackActive = false;
-                      _playbackVisual = null;
-                    }),
-                    (visual) => setState(() => _playbackVisual = visual),
-                  ),
+                  child: widget.playbackOverlayBuilder != null
+                      ? widget.playbackOverlayBuilder!(
+                          context,
+                          state,
+                          _camera,
+                          metrics,
+                          () => setState(() {
+                            _playbackActive = false;
+                            _playbackVisual = null;
+                          }),
+                          (visual) => setState(() => _playbackVisual = visual),
+                        )
+                      : EvidencePlaybackOverlay(
+                          boardState: state,
+                          camera: _camera,
+                          metrics: metrics,
+                          onOpenSource: (_, node) => _handleOpenSource(node),
+                          onExitPlayback: () => setState(() {
+                            _playbackActive = false;
+                            _playbackVisual = null;
+                          }),
+                          onVisualStateChanged: (visual) {
+                            if (mounted) {
+                              setState(() => _playbackVisual = visual);
+                            }
+                          },
+                        ),
                 ),
             ],
           ),
@@ -561,15 +580,16 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
     final topPad = MediaQuery.paddingOf(context).top;
     final snap = state.snapshot;
     final conflictCount = state.conflictingEdgeIds.length;
+    final t = evidenceL10n(context);
 
     final triViewSwitch = ColoredBox(
       color: theme.cardSurface,
       child: SegmentedChoice<EvidenceBoardViewMode>(
         key: const ValueKey('board-triview-switch'),
-        options: const [
-          (EvidenceBoardViewMode.canvas, '画布'),
-          (EvidenceBoardViewMode.outline, '大纲'),
-          (EvidenceBoardViewMode.timeline, '年表'),
+        options: [
+          (EvidenceBoardViewMode.canvas, t.evidenceViewCanvas),
+          (EvidenceBoardViewMode.outline, t.evidenceViewOutline),
+          (EvidenceBoardViewMode.timeline, t.evidenceViewTimeline),
         ],
         value: _viewMode,
         onChanged: (mode) {
@@ -584,7 +604,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
         _FloatingPlateButton(
           key: const ValueKey('board-back-btn'),
           icon: Icons.arrow_back_sharp,
-          tooltip: '返回证据板列表',
+          tooltip: t.evidenceBack,
           onPressed: () => Navigator.of(context).maybePop(),
         ),
         const SizedBox(width: 6),
@@ -622,7 +642,8 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
                           children: [
                             Flexible(
                               child: Text(
-                                '${snap.nodes.length} 节点 · ${snap.edges.length} 连线',
+                                '${t.evidenceBoardNodeCount(snap.nodes.length)} · '
+                                '${t.evidenceBoardEdgeCount(snap.edges.length)}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.field(
@@ -639,7 +660,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
                                 ),
                                 color: theme.accentPrimary,
                                 child: Text(
-                                  '$conflictCount 冲突',
+                                  t.evidenceBoardConflictCount(conflictCount),
                                   style: theme.field(
                                     size: 12,
                                     weight: 700,
@@ -679,7 +700,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
         _FloatingPlateButton(
           key: const ValueKey('board-search-btn'),
           icon: Icons.search_sharp,
-          tooltip: '搜索与筛选',
+          tooltip: t.evidenceFilter,
           selected: _searchOpen || state.filter.isActive,
           onPressed: () => setState(() => _searchOpen = !_searchOpen),
         ),
@@ -689,7 +710,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
         _FloatingPlateButton(
           key: const ValueKey('board-orientation-btn'),
           icon: Icons.screen_rotation_sharp,
-          tooltip: _landscapeMode ? '切回竖屏模式' : '切换横屏战术模式',
+          tooltip: t.evidenceRotate,
           selected: _landscapeMode,
           onPressed: () => setState(() => _landscapeMode = !_landscapeMode),
         ),
@@ -959,6 +980,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
     EvidenceWorldMetrics metrics, {
     bool compact = false,
   }) {
+    final t = evidenceL10n(context);
     final unplacedCount = state.snapshot.unplacedNodes.length;
     final plate = compact ? 44.0 : 48.0;
     final gap = compact ? 4.0 : 6.0;
@@ -969,7 +991,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
         _FloatingPlateButton(
           key: const ValueKey('dock-add-node'),
           icon: Icons.add_sharp,
-          tooltip: '新建节点',
+          tooltip: t.evidenceAddNode,
           size: plate,
           onPressed: () => _openQuickCreate(state),
         ),
@@ -977,7 +999,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
         _FloatingPlateButton(
           key: const ValueKey('dock-unplaced-tray'),
           icon: Icons.inbox_sharp,
-          tooltip: '待布证匣',
+          tooltip: t.evidenceUnplacedTray,
           size: plate,
           badgeCount: unplacedCount,
           onPressed: () => _openUnplacedTray(state, metrics),
@@ -986,7 +1008,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
         _FloatingPlateButton(
           key: const ValueKey('dock-undo'),
           icon: Icons.undo_sharp,
-          tooltip: '撤销',
+          tooltip: t.evidenceUndo,
           size: plate,
           onPressed: state.canUndo ? _handleUndo : null,
         ),
@@ -994,7 +1016,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
         _FloatingPlateButton(
           key: const ValueKey('dock-redo'),
           icon: Icons.redo_sharp,
-          tooltip: '重做',
+          tooltip: t.evidenceRedo,
           size: plate,
           onPressed: state.canRedo ? _handleRedo : null,
         ),
@@ -1005,7 +1027,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
         _FloatingPlateButton(
           key: const ValueKey('dock-multiselect'),
           icon: Icons.select_all_sharp,
-          tooltip: state.isMultiSelectMode ? '退出多选' : '多选节点',
+          tooltip: t.evidenceMultiSelect,
           size: plate,
           selected: state.isMultiSelectMode,
           onPressed: () => _ctrl.toggleMultiSelectMode(),
@@ -1014,7 +1036,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
         _FloatingPlateButton(
           key: const ValueKey('dock-hex-tidy'),
           icon: Icons.auto_awesome_mosaic_sharp,
-          tooltip: '整理网格',
+          tooltip: t.evidenceTidy,
           size: plate,
           onPressed: () => _openHexTidy(),
         ),
@@ -1023,18 +1045,18 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
           _FloatingPlateButton(
             key: const ValueKey('dock-play-btn'),
             icon: Icons.play_arrow_sharp,
-            tooltip: '推演播放',
+            tooltip: t.evidencePlay,
             size: plate,
             selected: true,
             onPressed: () => _triggerPlayback(state),
           )
         else
           AppButton(
-            '推演',
+            t.evidencePlay,
             key: const ValueKey('dock-play-btn'),
             kind: ButtonKind.go,
             icon: Icons.play_arrow_sharp,
-            tooltip: '推演播放',
+            tooltip: t.evidencePlay,
             onPressed: () => _triggerPlayback(state),
           ),
       ],
@@ -1049,6 +1071,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
     bool isWide,
     EvidenceWorldMetrics metrics,
   ) {
+    final t = evidenceL10n(context);
     final snap = state.snapshot;
     return Container(
       key: const ValueKey('board-node-dock'),
@@ -1067,7 +1090,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: IndexTag(
-                '已选 ${state.selectedNodeIds.length}',
+                t.evidenceSelectedCount(state.selectedNodeIds.length),
                 current: true,
               ),
             ),
@@ -1078,7 +1101,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
                 children: [
                   if (singleNode != null) ...[
                     AppButton(
-                      '连线',
+                      t.evidenceLink,
                       key: const ValueKey('node-dock-link'),
                       small: true,
                       kind: ButtonKind.go,
@@ -1090,7 +1113,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
                     ),
                     const SizedBox(width: 6),
                     AppButton(
-                      '详情',
+                      t.evidenceInspect,
                       key: const ValueKey('node-dock-inspect'),
                       small: true,
                       icon: Icons.article_sharp,
@@ -1103,9 +1126,11 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    if (singleNode.hasSource) ...[
+                    if (singleNode.hasSource ||
+                        singleNode.portraitId.isNotEmpty ||
+                        singleNode.artId.isNotEmpty) ...[
                       AppButton(
-                        '回原文',
+                        t.evidenceOpenSource,
                         small: true,
                         icon: Icons.menu_book_sharp,
                         onPressed: () => _handleOpenSource(singleNode),
@@ -1114,8 +1139,8 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
                     ],
                     AppButton(
                       state.spotlightNodeId == singleNode.id
-                          ? '取消聚光'
-                          : '聚光链路',
+                          ? t.evidenceSpotlightExit
+                          : t.evidenceSpotlight,
                       key: const ValueKey('node-dock-spotlight'),
                       small: true,
                       icon: Icons.center_focus_strong_sharp,
@@ -1124,7 +1149,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
                     const SizedBox(width: 6),
                   ],
                   AppButton(
-                    '问 AI',
+                    t.evidenceAskAi,
                     small: true,
                     icon: Icons.psychology_sharp,
                     onPressed: () =>
@@ -1132,7 +1157,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
                   ),
                   const SizedBox(width: 6),
                   AppButton(
-                    '更多',
+                    t.evidenceMore,
                     small: true,
                     icon: Icons.more_horiz_sharp,
                     onPressed: () => _openSelectionMoreSheet(
@@ -1146,7 +1171,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
           ),
           SquareIconButton(
             icon: Icons.close_sharp,
-            tooltip: '取消选中',
+            tooltip: t.evidenceClearSelection,
             size: 18,
             onPressed: () {
               setState(() => _landscapeInspectorOpen = false);
@@ -1555,7 +1580,9 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
       onOpenExport: () => showEvidenceShareSheet(
         context,
         snapshot: state.snapshot,
-        onSaveMarkdownToMaterials: widget.onSaveMarkdownToMaterials,
+        onSaveMarkdownToMaterials: widget.onSaveMarkdownToMaterials ??
+            (ctx, snap, md) =>
+                saveEvidenceMarkdownToMaterials(ctx, ref, snap, md),
       ),
     );
   }
@@ -1720,12 +1747,12 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
 
   Future<void> _handleUndo() async {
     final ok = await _ctrl.undo();
-    if (ok && mounted) _showBoardToast('已撤销上一步操作');
+    if (ok && mounted) _showBoardToast(evidenceL10n(context).evidenceUndone);
   }
 
   Future<void> _handleRedo() async {
     final ok = await _ctrl.redo();
-    if (ok && mounted) _showBoardToast('已重做操作');
+    if (ok && mounted) _showBoardToast(evidenceL10n(context).evidenceRedone);
   }
 
   Future<void> _confirmDeleteSelection(EvidenceBoardState state) async {
@@ -1737,11 +1764,13 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
   }
 
   Future<void> _confirmDeleteNodes(Set<String> nodeIds) async {
+    final t = evidenceL10n(context);
     final ok = await confirmAction(
       context,
-      title: nodeIds.length == 1 ? '删除此证据节点？' : '删除选中的 ${nodeIds.length} 个节点？',
-      message: '关联的连线也将一并移除，删除后可通过“撤销”按钮恢复。',
-      confirm: '删除',
+      title: nodeIds.length == 1
+          ? '${t.evidenceBoardDelete}?'
+          : '${t.evidenceBoardDelete} (${nodeIds.length})?',
+      confirm: t.evidenceBoardDelete,
       danger: true,
     );
     if (!ok) return;
@@ -1750,11 +1779,11 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
   }
 
   Future<void> _confirmDeleteEdge(String edgeId) async {
+    final t = evidenceL10n(context);
     final ok = await confirmAction(
       context,
-      title: '删除这条关系连线？',
-      message: '删除后可通过“撤销”按钮恢复。',
-      confirm: '删除',
+      title: '${t.evidenceBoardDelete}?',
+      confirm: t.evidenceBoardDelete,
       danger: true,
     );
     if (!ok) return;
@@ -1765,7 +1794,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
     if (widget.onOpenSource != null) {
       await widget.onOpenSource!(context, node);
     } else {
-      _showBoardToast('出处引用：${node.ref}');
+      await openEvidenceNodeSource(context, ref, node);
     }
   }
 
@@ -1777,7 +1806,7 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
     if (widget.onAskAi != null) {
       await widget.onAskAi!(context, snap, nodeIds, edgeId);
     } else {
-      _showBoardToast('已准备 ${nodeIds.length} 个节点的查证上下文');
+      await askAiForEvidenceNodes(context, ref, snap, nodeIds, edgeId);
     }
   }
 
@@ -1795,12 +1824,15 @@ class _EvidenceBoardPageState extends ConsumerState<EvidenceBoardPage> {
     }
     final steps = state.effectiveSteps;
     if (steps.isEmpty) {
-      _showBoardToast('请先添加节点后再开始推演播放');
+      _showBoardToast(evidenceL10n(context).evidencePlaybackNoSteps);
       return;
     }
-    setState(() => _viewMode = EvidenceBoardViewMode.canvas);
-    _canvasKey.currentState?.fitOverview();
-    _showBoardToast('已生成 ${steps.length} 幕自动推演分镜');
+    setState(() {
+      _viewMode = EvidenceBoardViewMode.canvas;
+      _searchOpen = false;
+      _landscapeInspectorOpen = false;
+      _playbackActive = true;
+    });
   }
 
   void _handleEscape(EvidenceBoardState state) {

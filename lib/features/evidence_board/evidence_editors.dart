@@ -16,6 +16,7 @@ import '../../shared/theme/cut_border.dart';
 import '../../shared/widgets/ef_widgets.dart';
 import '../library/hex_graph/hex_geometry.dart';
 import '../library/reading_text.dart' show readingStyle;
+import 'evidence_l10n.dart';
 import 'evidence_node_card.dart';
 import 'evidence_painters.dart';
 
@@ -1427,7 +1428,8 @@ Future<void> showEvidenceShareSheet(
             ),
             if (onSaveMarkdownToMaterials != null)
               ActionRow(
-                label: '保存到“我的资料”',
+                key: const ValueKey('share-save-to-materials'),
+                label: evidenceL10n(context).evidenceSaveToMaterials,
                 description: '沉淀为个人考据文档，可开启向量检索参与后续 AI 问答。',
                 icon: Icons.library_books_sharp,
                 onTap: () async {

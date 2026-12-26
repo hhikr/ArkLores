@@ -2313,4 +2313,441 @@ class AppLocalizationsZh extends AppLocalizations {
   String bookmarkCount(int count) {
     return '$count 条书签';
   }
+
+  @override
+  String get evidenceBoardsTitle => '证据板';
+
+  @override
+  String get evidenceBoardsSubtitle => '六边形空间推演台、原文溯源与分步动画演示';
+
+  @override
+  String get evidenceBoardsSearchHint => '搜索证据板标题或说明';
+
+  @override
+  String get evidenceBoardsEmpty => '还没有证据板。可从通用模板、书签或 AI 问答一键生成。';
+
+  @override
+  String get evidenceBoardCreate => '新建证据板';
+
+  @override
+  String get evidenceBoardImport => '导入 .arkboard.json';
+
+  @override
+  String get evidenceBoardTemplates => '通用结构模板';
+
+  @override
+  String get evidenceBoardMetricBoards => '证据板';
+
+  @override
+  String get evidenceBoardMetricNodes => '节点';
+
+  @override
+  String get evidenceBoardMetricConflicts => '冲突';
+
+  @override
+  String get evidenceBoardMetricUnplaced => '待布证';
+
+  @override
+  String evidenceBoardNodeCount(int count) {
+    return '$count 节点';
+  }
+
+  @override
+  String evidenceBoardEdgeCount(int count) {
+    return '$count 连线';
+  }
+
+  @override
+  String evidenceBoardConflictCount(int count) {
+    return '$count 冲突';
+  }
+
+  @override
+  String evidenceBoardUnplacedCount(int count) {
+    return '$count 待布';
+  }
+
+  @override
+  String get evidenceBoardRename => '重命名';
+
+  @override
+  String get evidenceBoardDuplicate => '复制副本';
+
+  @override
+  String get evidenceBoardExport => '导出 / 分享';
+
+  @override
+  String get evidenceBoardDelete => '删除';
+
+  @override
+  String evidenceBoardDeleteConfirm(String title) {
+    return '永久删除证据板「$title」及其全部节点与连线？';
+  }
+
+  @override
+  String evidenceBoardImported(String title) {
+    return '已导入证据板「$title」';
+  }
+
+  @override
+  String evidenceBoardImportFailed(String reason) {
+    return '导入失败：$reason';
+  }
+
+  @override
+  String get evidenceBoardLoading => '加载证据板';
+
+  @override
+  String get evidenceBoardLoadFailed => '加载失败';
+
+  @override
+  String get evidenceViewCanvas => '画布';
+
+  @override
+  String get evidenceViewOutline => '大纲';
+
+  @override
+  String get evidenceViewTimeline => '年表';
+
+  @override
+  String get evidenceAddNode => '新建节点';
+
+  @override
+  String get evidenceUnplacedTray => '待布证匣';
+
+  @override
+  String get evidenceUndo => '撤销';
+
+  @override
+  String get evidenceRedo => '重做';
+
+  @override
+  String get evidenceUndone => '已撤销上一步操作';
+
+  @override
+  String get evidenceRedone => '已重做操作';
+
+  @override
+  String get evidenceFilter => '搜索与筛选';
+
+  @override
+  String get evidenceTidy => '整理网格';
+
+  @override
+  String get evidencePlay => '推演播放';
+
+  @override
+  String get evidenceRotate => '横竖屏切换';
+
+  @override
+  String get evidenceSearchHint => '搜索标题、引文、说话人或出处';
+
+  @override
+  String get evidenceLink => '连线';
+
+  @override
+  String get evidenceLinkBanner => '连线模式：点击目标节点，或点空白格新建并连线';
+
+  @override
+  String get evidenceLinkCreated => '已建立关系连线';
+
+  @override
+  String get evidenceLinkReverse => '反转方向';
+
+  @override
+  String get evidenceLinkConfirm => '确认连线';
+
+  @override
+  String get evidenceSpotlight => '聚光链路';
+
+  @override
+  String get evidenceSpotlightActive => '聚光模式 · 仅高亮关联因果链';
+
+  @override
+  String get evidenceSpotlightExit => '退出聚光';
+
+  @override
+  String get evidenceMultiSelect => '框选多选';
+
+  @override
+  String evidenceSelectedCount(int count) {
+    return '已选 $count';
+  }
+
+  @override
+  String get evidenceClearSelection => '取消选中';
+
+  @override
+  String get evidenceOpenSource => '回原文';
+
+  @override
+  String get evidenceAskAi => '问 AI';
+
+  @override
+  String get evidenceEdit => '编辑';
+
+  @override
+  String get evidenceInspect => '详情';
+
+  @override
+  String get evidenceMore => '更多';
+
+  @override
+  String get evidenceCancel => '取消';
+
+  @override
+  String get evidenceSave => '保存';
+
+  @override
+  String get evidenceConfirm => '确认';
+
+  @override
+  String get evidenceBack => '返回';
+
+  @override
+  String get evidenceKindQuote => '引文';
+
+  @override
+  String get evidenceKindCharacter => '人物';
+
+  @override
+  String get evidenceKindCg => 'CG / 场景';
+
+  @override
+  String get evidenceKindTimeline => '年表';
+
+  @override
+  String get evidenceKindHypothesis => '假说';
+
+  @override
+  String get evidenceKindConclusion => '结论';
+
+  @override
+  String get evidenceEdgeSupports => '佐证';
+
+  @override
+  String get evidenceEdgeTimeline => '时序';
+
+  @override
+  String get evidenceEdgeContradicts => '冲突';
+
+  @override
+  String get evidenceEdgeIdentity => '同一人';
+
+  @override
+  String get evidenceEdgeHypothesis => '待证';
+
+  @override
+  String get evidenceVerdictUnverified => '待核实';
+
+  @override
+  String get evidenceVerdictVerified => '成立';
+
+  @override
+  String get evidenceVerdictDisputed => '存疑';
+
+  @override
+  String get evidenceVerdictRefuted => '已证伪';
+
+  @override
+  String get evidenceActionAppear => '渐现';
+
+  @override
+  String get evidenceActionFocus => '聚焦';
+
+  @override
+  String get evidenceActionReveal => '揭晓';
+
+  @override
+  String get evidenceActionRefute => '证伪';
+
+  @override
+  String get evidenceActionOverview => '总览';
+
+  @override
+  String get evidenceFlowTopo => '因果拓扑';
+
+  @override
+  String get evidenceFlowTimeline => '泰拉编年';
+
+  @override
+  String get evidenceFlowCreated => '录入先后';
+
+  @override
+  String get evidenceTidyCausal => '因果流排布';
+
+  @override
+  String get evidenceTidyChrono => '泰拉编年列';
+
+  @override
+  String get evidenceTidyCluster => '专题簇岛';
+
+  @override
+  String get evidenceSaveToMaterials => '保存到“我的资料”';
+
+  @override
+  String get evidenceSavedToMaterials => '已保存结构化大纲到“我的资料”';
+
+  @override
+  String get evidencePlaybackManual => '手动步进';
+
+  @override
+  String get evidencePlaybackAuto => '自动播放';
+
+  @override
+  String get evidencePlaybackClean => '纯净录屏';
+
+  @override
+  String get evidencePlaybackPrev => '上一幕';
+
+  @override
+  String get evidencePlaybackNext => '下一幕';
+
+  @override
+  String get evidencePlaybackPause => '暂停';
+
+  @override
+  String get evidencePlaybackResume => '播放';
+
+  @override
+  String get evidencePlaybackExit => '退出推演';
+
+  @override
+  String get evidencePlaybackFilmstrip => '分镜条';
+
+  @override
+  String get evidencePlaybackResetAuto => '重置自动编排';
+
+  @override
+  String get evidencePlaybackAddStep => '新增分镜';
+
+  @override
+  String get evidencePlaybackEditStep => '编辑分镜';
+
+  @override
+  String get evidencePlaybackDeleteStep => '删除分镜';
+
+  @override
+  String get evidencePlaybackMoveUp => '前移';
+
+  @override
+  String get evidencePlaybackMoveDown => '后移';
+
+  @override
+  String get evidencePlaybackCleanHint => '轻触中央暂停 · 双击或返回退出';
+
+  @override
+  String get evidencePlaybackPausedInspect => '已暂停 · 点击卡片查看原文出处';
+
+  @override
+  String get evidencePlaybackJumpSource => '跳回原文';
+
+  @override
+  String get evidencePlaybackNoSteps => '请先在画布放置至少一个节点后再开始推演';
+
+  @override
+  String get evidencePlaybackDurationMs => '停留时长（毫秒，0 为自动）';
+
+  @override
+  String get evidencePlaybackCaption => '分镜解说字幕';
+
+  @override
+  String get evidencePlaybackTargetNodes => '关联节点';
+
+  @override
+  String get evidencePlaybackSpeed => '播放倍速';
+
+  @override
+  String evidenceEntrySummary(int boards, int nodes) {
+    return '$boards 块证据板 · $nodes 个节点';
+  }
+
+  @override
+  String get evidenceEntryEmpty => '在六边形画布上串联原文、年表与推论';
+
+  @override
+  String get evidenceEntryOpen => '进入';
+
+  @override
+  String get evidencePinToBoard => '钉到证据板';
+
+  @override
+  String evidencePinnedToBoard(String title) {
+    return '已收入「$title」待布证匣';
+  }
+
+  @override
+  String get evidencePinPickBoard => '钉到证据板';
+
+  @override
+  String get evidencePinNewBoard => '新建证据板并收入';
+
+  @override
+  String get evidencePinGoToBoard => '前往证据板';
+
+  @override
+  String get evidenceGenerateFromBookmarks => '生成证据板';
+
+  @override
+  String evidenceGeneratedFromBookmarks(int count) {
+    return '已由 $count 条书签生成证据板';
+  }
+
+  @override
+  String get evidenceAddToBoard => '加入证据板';
+
+  @override
+  String get evidenceConvertToBoard => '转为证据板';
+
+  @override
+  String get evidenceConvertToBoardHint => '零 Token 将此回答与出处转为可播放的证据板';
+
+  @override
+  String get evidencePasteBackToBoard => '回贴到原证据板';
+
+  @override
+  String get evidencePasteBackToBoardHint => '将查证结果与新出处追加回原证据板';
+
+  @override
+  String evidencePastedBack(int count, String title) {
+    return '已向「$title」回贴 $count 条查证线索';
+  }
+
+  @override
+  String evidenceCitedOnBoard(int count) {
+    return '已被 $count 块证据板引用';
+  }
+
+  @override
+  String get evidenceSourceUnavailable => '该节点暂未绑定可跳转的原文出处';
+
+  @override
+  String evidenceAiReturnBanner(String title) {
+    return '正在为证据板「$title」查证';
+  }
+
+  @override
+  String get evidenceTemplateBlankTitle => '空白考据板';
+
+  @override
+  String get evidenceTemplateBlankDesc => '从零开始自由采证与排布六边形网格。';
+
+  @override
+  String get evidenceTemplateCorroborationTitle => '多源互证骨架';
+
+  @override
+  String get evidenceTemplateCorroborationDesc =>
+      '3 条待填原文证据汇聚指向 1 条核心推论，适合交叉核验。';
+
+  @override
+  String get evidenceTemplateTimelineTitle => '时间线冲突排查';
+
+  @override
+  String get evidenceTemplateTimelineDesc => '对比主线脉络与待核查支线的先后顺序，快速定位时序矛盾。';
+
+  @override
+  String get evidenceTemplateIdentityTitle => '人物与档案比对';
+
+  @override
+  String get evidenceTemplateIdentityDesc => '对照两份档案线索与关联引文，验证待证实假说。';
 }

@@ -10,11 +10,14 @@ import '../../../core/agent/react_event.dart';
 import '../../../core/agent/story_answer.dart';
 import '../../../core/agent/story_read_ranges.dart' show hasStoryReadRanges;
 import '../../../core/agent/turn_stats.dart';
+import '../../../core/evidence_board/evidence_board_provider.dart';
 import '../../../core/gamedata/story_catalog.dart' show StoryCatalogEntry;
 import '../../../core/llm/llm_client.dart';
 import '../../../core/materials/material_provider.dart'
     show citedMaterialProvider;
 import '../../../shared/l10n/l10n.dart';
+import '../../../shared/providers/handoff_provider.dart'
+    show evidenceReturnTargetProvider;
 import '../../../shared/providers/settings_provider.dart'
     show tokenPricesProvider;
 import '../../../shared/providers/theme_provider.dart';
@@ -24,6 +27,8 @@ import '../../../shared/theme/motion.dart';
 import '../../../shared/widgets/drag_scrollbar.dart';
 import '../../../shared/widgets/ef_widgets.dart';
 import '../../../shared/widgets/press_feedback.dart';
+import '../../evidence_board/evidence_router.dart'
+    show openEvidenceBoardPage, pasteAiAnswerToEvidenceBoard;
 import '../../library/material_pages.dart' show openCitedMaterial;
 import '../../library/reading_text.dart' show readingStyle;
 import '../investigation_ui.dart';
@@ -91,8 +96,14 @@ class _ChatBubbleState extends ConsumerState<ChatBubble> {
           ],
           _buildAssistantContentBox(theme),
           if (storyAnswer) _buildCitationTree(theme),
-          if (!msg.isStreaming && (msg.canDigest || msg.canReview))
-            _buildAnswerActions(theme),
+          if (!msg.isStreaming &&
+              !msg.isError &&
+              (msg.canDigest ||
+                  msg.canReview ||
+                  storyAnswer ||
+                  (ref.watch(evidenceReturnTargetProvider) != null &&
+                      msg.content.trim().isNotEmpty)))
+            _buildAnswerActions(theme, storyAnswer: storyAnswer),
           if (msg.stats != null) _buildStatsLine(theme, msg.stats!),
         ],
       ),
@@ -100,10 +111,15 @@ class _ChatBubbleState extends ConsumerState<ChatBubble> {
   }
 
   /// 0.14: what can be asked for once the answer is there — "提要" (a long
-  /// answer reorganised into a few paragraphs above it) and "复核" (a
-  /// reader's review, answered below as a turn of its own).
-  Widget _buildAnswerActions(AppThemeTokens theme) {
+  /// answer reorganised into a few paragraphs above it), "复核" (a
+  /// reader's review, answered below as a turn of its own), 0-token "转为证据板",
+  /// and "回贴到原证据板" when launched from an Evidence Board.
+  Widget _buildAnswerActions(
+    AppThemeTokens theme, {
+    required bool storyAnswer,
+  }) {
     final msg = widget.message;
+    final returnTarget = ref.watch(evidenceReturnTargetProvider);
     // Read when pressed: showing an answer does not need the chat itself.
     AskChatNotifier chat() =>
         ref.read(askChatProvider(ref.read(shownAskProvider)).notifier);
@@ -112,13 +128,15 @@ class _ChatBubbleState extends ConsumerState<ChatBubble> {
       IconData icon,
       String label,
       String hint,
-      VoidCallback onTap,
-    ) =>
+      VoidCallback onTap, {
+      ButtonKind kind = ButtonKind.normal,
+    }) =>
         AppButton(
           label,
           key: ValueKey(key),
           icon: icon,
           small: true,
+          kind: kind,
           tooltip: hint,
           onPressed: onTap,
         );
@@ -126,7 +144,7 @@ class _ChatBubbleState extends ConsumerState<ChatBubble> {
       padding: const EdgeInsets.only(top: 8),
       child: Wrap(
         spacing: 8,
-        runSpacing: 0,
+        runSpacing: 6,
         children: [
           if (msg.canDigest)
             action(
@@ -147,9 +165,47 @@ class _ChatBubbleState extends ConsumerState<ChatBubble> {
                 label: context.t.aiReviewRequest,
               ),
             ),
+          if (storyAnswer)
+            action(
+              'answer-to-board',
+              Icons.hub_sharp,
+              context.t.evidenceConvertToBoard,
+              context.t.evidenceConvertToBoardHint,
+              () => _convertAnswerToBoard(msg),
+            ),
+          if (returnTarget != null && msg.content.trim().isNotEmpty)
+            action(
+              'answer-paste-back-board',
+              Icons.reply_sharp,
+              context.t.evidencePasteBackToBoard,
+              context.t.evidencePasteBackToBoardHint,
+              () => pasteAiAnswerToEvidenceBoard(
+                context,
+                ref,
+                renderedMarkdown: msg.content,
+              ),
+              kind: ButtonKind.go,
+            ),
         ],
       ),
     );
+  }
+
+  Future<void> _convertAnswerToBoard(ChatMessage msg) async {
+    final stripped = stripStoryAnswerMarkers(msg.content).trim();
+    final firstLine = stripped
+        .split('\n')
+        .map((l) => l.replaceFirst(RegExp(r'^[#>\-\s*]+'), '').trim())
+        .firstWhere((l) => l.isNotEmpty, orElse: () => context.t.evidenceBoardsTitle);
+    final title =
+        firstLine.length > 26 ? '${firstLine.substring(0, 26)}…' : firstLine;
+    final snap =
+        await ref.read(evidenceBoardsProvider.notifier).createFromAiAnswer(
+              title: title,
+              renderedMarkdown: msg.content,
+            );
+    if (!mounted) return;
+    await openEvidenceBoardPage(context, snap.board.id);
   }
 
   /// What the question cost, in small grey text under the answer (with its

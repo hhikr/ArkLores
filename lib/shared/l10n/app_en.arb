@@ -980,5 +980,189 @@
     "placeholders": {
       "count": {"type": "int"}
     }
-  }
+  },
+  "evidenceBoardsTitle": "Evidence Boards",
+  "evidenceBoardsSubtitle": "Spatial hex deduction boards, linked citations, and playable briefings",
+  "evidenceBoardsSearchHint": "Search boards, titles, or notes",
+  "evidenceBoardsEmpty": "No evidence boards yet. Start from a template, bookmarks, or an Ask answer.",
+  "evidenceBoardCreate": "New Board",
+  "evidenceBoardImport": "Import .arkboard.json",
+  "evidenceBoardTemplates": "Starter Templates",
+  "evidenceBoardMetricBoards": "Boards",
+  "evidenceBoardMetricNodes": "Nodes",
+  "evidenceBoardMetricConflicts": "Conflicts",
+  "evidenceBoardMetricUnplaced": "Unplaced",
+  "evidenceBoardNodeCount": "{count} nodes",
+  "@evidenceBoardNodeCount": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "evidenceBoardEdgeCount": "{count} links",
+  "@evidenceBoardEdgeCount": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "evidenceBoardConflictCount": "{count} conflicts",
+  "@evidenceBoardConflictCount": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "evidenceBoardUnplacedCount": "{count} unplaced",
+  "@evidenceBoardUnplacedCount": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "evidenceBoardRename": "Rename",
+  "evidenceBoardDuplicate": "Duplicate",
+  "evidenceBoardExport": "Export / Share",
+  "evidenceBoardDelete": "Delete",
+  "evidenceBoardDeleteConfirm": "Delete board “{title}” and all its nodes and links?",
+  "@evidenceBoardDeleteConfirm": {
+    "placeholders": {"title": {"type": "String"}}
+  },
+  "evidenceBoardImported": "Imported board “{title}”",
+  "@evidenceBoardImported": {
+    "placeholders": {"title": {"type": "String"}}
+  },
+  "evidenceBoardImportFailed": "Import failed: {reason}",
+  "@evidenceBoardImportFailed": {
+    "placeholders": {"reason": {"type": "String"}}
+  },
+  "evidenceBoardLoading": "Loading evidence board",
+  "evidenceBoardLoadFailed": "Failed to load",
+  "evidenceViewCanvas": "Canvas",
+  "evidenceViewOutline": "Outline",
+  "evidenceViewTimeline": "Timeline",
+  "evidenceAddNode": "Add Node",
+  "evidenceUnplacedTray": "Unplaced Tray",
+  "evidenceUndo": "Undo",
+  "evidenceRedo": "Redo",
+  "evidenceUndone": "Undid last change",
+  "evidenceRedone": "Redid change",
+  "evidenceFilter": "Filter & Search",
+  "evidenceTidy": "Hex Tidy",
+  "evidencePlay": "Play",
+  "evidenceRotate": "Toggle Landscape",
+  "evidenceSearchHint": "Search titles, quotes, speakers, or refs",
+  "evidenceLink": "Link",
+  "evidenceLinkBanner": "Link mode: tap a target node or an empty hex to create and link",
+  "evidenceLinkCreated": "Link created",
+  "evidenceLinkReverse": "Flip",
+  "evidenceLinkConfirm": "Confirm Link",
+  "evidenceSpotlight": "Spotlight",
+  "evidenceSpotlightActive": "Spotlight active · showing connected chain",
+  "evidenceSpotlightExit": "Exit",
+  "evidenceMultiSelect": "Multi-Select",
+  "evidenceSelectedCount": "{count} selected",
+  "@evidenceSelectedCount": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "evidenceClearSelection": "Deselect",
+  "evidenceOpenSource": "Source",
+  "evidenceAskAi": "Ask AI",
+  "evidenceEdit": "Edit",
+  "evidenceInspect": "Inspect",
+  "evidenceMore": "More",
+  "evidenceCancel": "Cancel",
+  "evidenceSave": "Save",
+  "evidenceConfirm": "Confirm",
+  "evidenceBack": "Back",
+  "evidenceKindQuote": "Quote",
+  "evidenceKindCharacter": "Character",
+  "evidenceKindCg": "CG / Scene",
+  "evidenceKindTimeline": "Timeline",
+  "evidenceKindHypothesis": "Hypothesis",
+  "evidenceKindConclusion": "Conclusion",
+  "evidenceEdgeSupports": "Supports",
+  "evidenceEdgeTimeline": "Timeline",
+  "evidenceEdgeContradicts": "Contradicts",
+  "evidenceEdgeIdentity": "Identity",
+  "evidenceEdgeHypothesis": "Provisional",
+  "evidenceVerdictUnverified": "Unverified",
+  "evidenceVerdictVerified": "Verified",
+  "evidenceVerdictDisputed": "Disputed",
+  "evidenceVerdictRefuted": "Refuted",
+  "evidenceActionAppear": "Create",
+  "evidenceActionFocus": "Focus",
+  "evidenceActionReveal": "Reveal",
+  "evidenceActionRefute": "Refute",
+  "evidenceActionOverview": "Overview",
+  "evidenceFlowTopo": "Causal Topo",
+  "evidenceFlowTimeline": "Timeline",
+  "evidenceFlowCreated": "Created",
+  "evidenceTidyCausal": "Causal Flow",
+  "evidenceTidyChrono": "Chronological",
+  "evidenceTidyCluster": "Cluster Islands",
+  "evidenceSaveToMaterials": "Save to My Materials",
+  "evidenceSavedToMaterials": "Saved Markdown to My Materials",
+  "evidencePlaybackManual": "Manual",
+  "evidencePlaybackAuto": "Auto",
+  "evidencePlaybackClean": "Clean",
+  "evidencePlaybackPrev": "Previous step",
+  "evidencePlaybackNext": "Next step",
+  "evidencePlaybackPause": "Pause",
+  "evidencePlaybackResume": "Play",
+  "evidencePlaybackExit": "Exit playback",
+  "evidencePlaybackFilmstrip": "Filmstrip",
+  "evidencePlaybackResetAuto": "Reset Auto-Flow",
+  "evidencePlaybackAddStep": "Add Step",
+  "evidencePlaybackEditStep": "Edit Step",
+  "evidencePlaybackDeleteStep": "Delete Step",
+  "evidencePlaybackMoveUp": "Move earlier",
+  "evidencePlaybackMoveDown": "Move later",
+  "evidencePlaybackCleanHint": "Tap center to pause · Double-tap or Back to exit",
+  "evidencePlaybackPausedInspect": "Paused · tap a card to inspect source",
+  "evidencePlaybackJumpSource": "Jump to Source",
+  "evidencePlaybackNoSteps": "Add at least one placed node before playing",
+  "evidencePlaybackDurationMs": "Duration (ms, 0 = auto)",
+  "evidencePlaybackCaption": "Step caption",
+  "evidencePlaybackTargetNodes": "Target nodes",
+  "evidencePlaybackSpeed": "Playback speed",
+  "evidenceEntrySummary": "{boards} boards · {nodes} nodes",
+  "@evidenceEntrySummary": {
+    "placeholders": {
+      "boards": {"type": "int"},
+      "nodes": {"type": "int"}
+    }
+  },
+  "evidenceEntryEmpty": "Organize quotes, timelines, and theories on a hex canvas",
+  "evidenceEntryOpen": "Open",
+  "evidencePinToBoard": "Pin to Evidence Board",
+  "evidencePinnedToBoard": "Pinned to “{title}” Unplaced Tray",
+  "@evidencePinnedToBoard": {
+    "placeholders": {"title": {"type": "String"}}
+  },
+  "evidencePinPickBoard": "Pin to Evidence Board",
+  "evidencePinNewBoard": "Create New Board & Pin",
+  "evidencePinGoToBoard": "Open Board",
+  "evidenceGenerateFromBookmarks": "Generate Evidence Board",
+  "evidenceGeneratedFromBookmarks": "Generated board from {count} bookmarks",
+  "@evidenceGeneratedFromBookmarks": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "evidenceAddToBoard": "Add to Board",
+  "evidenceConvertToBoard": "To Evidence Board",
+  "evidenceConvertToBoardHint": "Convert this answer and its citations into a playable evidence board (0 tokens)",
+  "evidencePasteBackToBoard": "Paste to Board",
+  "evidencePasteBackToBoardHint": "Append verified findings back to the source evidence board",
+  "evidencePastedBack": "Appended {count} findings to “{title}”",
+  "@evidencePastedBack": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "title": {"type": "String"}
+    }
+  },
+  "evidenceCitedOnBoard": "Cited in {count} evidence board(s)",
+  "@evidenceCitedOnBoard": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "evidenceSourceUnavailable": "No jumpable source attached to this card",
+  "evidenceAiReturnBanner": "Verifying for board “{title}”",
+  "@evidenceAiReturnBanner": {
+    "placeholders": {"title": {"type": "String"}}
+  },
+  "evidenceTemplateBlankTitle": "Blank Board",
+  "evidenceTemplateBlankDesc": "Start from a clean hex grid for freeform note-taking.",
+  "evidenceTemplateCorroborationTitle": "Multi-Source Corroboration",
+  "evidenceTemplateCorroborationDesc": "3 source cards converging on 1 conclusion for cross-checking.",
+  "evidenceTemplateTimelineTitle": "Timeline Consistency Audit",
+  "evidenceTemplateTimelineDesc": "Compare main and side chronologies to spot temporal inversions.",
+  "evidenceTemplateIdentityTitle": "Character & Dossier Compare",
+  "evidenceTemplateIdentityDesc": "Contrast two dossiers and citations to test a hypothesis."
 }

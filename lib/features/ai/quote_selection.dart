@@ -19,6 +19,7 @@ class QuoteSelection extends ConsumerStatefulWidget {
     required this.textAt,
     required this.onSave,
     required this.child,
+    this.onPinToBoard,
     this.controller,
     this.single = false,
   });
@@ -26,6 +27,7 @@ class QuoteSelection extends ConsumerStatefulWidget {
   final int count;
   final String Function(int index) textAt;
   final Future<bool> Function(int start, int end, bool annotate) onSave;
+  final Future<void> Function(int start, int end)? onPinToBoard;
   final Widget child;
   final ScrollController? controller;
   final bool single;
@@ -167,6 +169,20 @@ class QuoteSelectionState extends ConsumerState<QuoteSelection> {
       } else {
         _overlay?.markNeedsBuild();
       }
+    }
+  }
+
+  Future<void> _pinToBoard() async {
+    final pin = widget.onPinToBoard;
+    if (_editing || pin == null || _range == null) return;
+    final (a, b) = _range!;
+    _editing = true;
+    _overlay?.markNeedsBuild();
+    try {
+      await pin(a, b);
+    } finally {
+      _editing = false;
+      if (mounted) clear();
     }
   }
 
@@ -360,6 +376,14 @@ class QuoteSelectionState extends ConsumerState<QuoteSelection> {
                         color: theme.textPrimary,
                         onPressed: () => _save(true),
                       ),
+                      if (widget.onPinToBoard != null)
+                        IconButton(
+                          key: const ValueKey('line-action-pin-board'),
+                          tooltip: context.t.evidencePinToBoard,
+                          icon: const Icon(Icons.push_pin_sharp),
+                          color: theme.textPrimary,
+                          onPressed: _pinToBoard,
+                        ),
                       IconButton(
                         key: const ValueKey('line-action-copy'),
                         tooltip: context.t.bookmarkCopyLine,

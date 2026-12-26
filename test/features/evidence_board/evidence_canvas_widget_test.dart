@@ -8,6 +8,7 @@ import 'package:arklores/features/evidence_board/evidence_boards_page.dart';
 import 'package:arklores/features/evidence_board/evidence_node_card.dart';
 import 'package:arklores/features/evidence_board/evidence_painters.dart';
 import 'package:arklores/features/library/hex_graph/hex_graph_viewport.dart';
+import 'package:arklores/shared/l10n/l10n.dart';
 import 'package:arklores/shared/providers/theme_provider.dart';
 import 'package:arklores/shared/theme/ark_theme_tokens.dart';
 import 'package:arklores/shared/theme/endfield_theme_tokens.dart';
@@ -33,7 +34,12 @@ Widget _wrapApp({
         ),
       ),
     ],
-    child: MaterialApp(home: home),
+    child: MaterialApp(
+      locale: const Locale('zh'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: home,
+    ),
   );
 }
 

@@ -8,15 +8,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/evidence_board/evidence_board_provider.dart';
 import '../../core/materials/material_document.dart';
 import '../../core/materials/material_provider.dart';
 import '../../core/userdata/library_ref.dart';
 import '../../shared/l10n/l10n.dart';
 import '../../shared/providers/theme_provider.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/theme/cut_border.dart';
 import '../../shared/widgets/ef_widgets.dart';
 import '../../shared/widgets/page_frame.dart';
+import '../../shared/widgets/press_feedback.dart';
 import '../../shared/widgets/smooth_page_route.dart';
+import '../evidence_board/evidence_router.dart';
 import 'evidence_source.dart';
 import 'library_widgets.dart';
 import 'my_materials.dart';
@@ -120,6 +124,8 @@ class _SupplementalMaterialsViewState
   @override
   Widget build(BuildContext context) {
     final library = ref.watch(materialLibraryProvider);
+    final boards = ref.watch(evidenceBoardsProvider).valueOrNull ?? const [];
+    final totalNodes = boards.fold<int>(0, (sum, b) => sum + b.nodeCount);
     final theme = ref.watch(themeProvider);
     final personal = library.sources.where((s) => !s.builtin).toList();
     // The tab is already named; the page opens on what it is for and the
@@ -127,6 +133,93 @@ class _SupplementalMaterialsViewState
     return ListView(
       padding: pagePadding(context, const EdgeInsets.fromLTRB(16, 12, 16, 32)),
       children: [
+        PressBuilder(
+          builder: (_, down) => GestureDetector(
+            key: const ValueKey('materials-evidence-boards-card'),
+            behavior: HitTestBehavior.opaque,
+            onTap: withHaptic(() => openEvidenceBoardsPage(context)),
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              decoration: ShapeDecoration(
+                color: down ? theme.bgSecondary : theme.cardSurface,
+                shape: CutBorder.br(
+                  8,
+                  side: BorderSide(
+                    color: down ? theme.trace : theme.cardBorder,
+                    width: down ? 1.5 : 1,
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    color: theme.accentPrimary,
+                    alignment: Alignment.center,
+                    child: Icon(
+                      Icons.hub_sharp,
+                      size: 22,
+                      color: theme.onAccent,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              context.t.evidenceBoardsTitle,
+                              style: theme.heading(16),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1,
+                              ),
+                              color: theme.tagBackground,
+                              child: Text(
+                                '${boards.length}',
+                                style: theme.field(
+                                  size: 12,
+                                  weight: 800,
+                                  color: theme.tagForeground,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          boards.isEmpty
+                              ? context.t.evidenceEntryEmpty
+                              : context.t.evidenceEntrySummary(
+                                  boards.length,
+                                  totalNodes,
+                                ),
+                          style: theme.text(
+                            13,
+                            color: theme.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    Icons.chevron_right_sharp,
+                    size: 22,
+                    color: theme.textPrimary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
         Text(
           context.t.materialsIntro,
           style: theme.text(14, color: theme.textSecondary, height: 1.6),

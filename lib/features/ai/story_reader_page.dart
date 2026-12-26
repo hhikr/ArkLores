@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/evidence_board/evidence_board_models.dart';
+import '../../core/evidence_board/evidence_board_provider.dart';
 import '../../core/gamedata/game.dart';
 import '../../core/gamedata/story_catalog.dart' show fallbackStoryLabel;
 import '../../core/gamedata/story_coverage_models.dart'
@@ -47,6 +49,8 @@ import '../../shared/widgets/smooth_page_route.dart';
 import '../../shared/widgets/story_art_composite.dart';
 import '../../shared/widgets/theme_aware_card.dart';
 import '../../shared/widgets/tool_row.dart';
+import '../evidence_board/evidence_router.dart'
+    show openEvidenceBoardPage, showPinToEvidenceBoardSheet;
 import '../library/evidence_range.dart';
 import '../library/evidence_source.dart' show SavedExcerpt;
 import '../library/portrait_preview.dart';
@@ -319,6 +323,7 @@ class _StoryReaderPageState extends ConsumerState<_StoryReaderBody>
   late _StoryQuotes _quotes;
   List<BookmarkEntry>? _indexed;
   final _byPosition = <int, List<BookmarkEntry>>{};
+  List<({EvidenceBoard board, EvidenceNode node})> _boardCitations = const [];
   final _starts = <String, int>{};
 
   void _indexBookmarks(List<BookmarkEntry> bookmarks) {
@@ -1044,6 +1049,10 @@ class _StoryReaderPageState extends ConsumerState<_StoryReaderBody>
     final bookmarks =
         ref.watch(storyBookmarksProvider(widget.storyId)).valueOrNull ??
             const <BookmarkEntry>[];
+    _boardCitations = ref
+            .watch(boardNodesByRefProvider('story:${widget.storyId}'))
+            .valueOrNull ??
+        const [];
     _nickname = ref.watch(nicknameProvider);
     _indexBookmarks(bookmarks);
     // Watched here, not in the list's item builder (which runs at layout).
@@ -1274,6 +1283,7 @@ class _StoryReaderPageState extends ConsumerState<_StoryReaderBody>
               controller: _scroll,
               textAt: (i) => _quotes.dialogue[i],
               onSave: _saveQuote,
+              onPinToBoard: _pinQuoteToBoard,
               child: _text(theme, collection, chapter, range, synopsis),
             ),
           );
@@ -2305,6 +2315,19 @@ class _StoryReaderPageState extends ConsumerState<_StoryReaderBody>
     }
   }
 
+  List<({EvidenceBoard board, EvidenceNode node})> _boardCitationsForLine(
+    int lineIndex,
+  ) {
+    if (_boardCitations.isEmpty) return const [];
+    return [
+      for (final item in _boardCitations)
+        if (item.node.lineStart != null &&
+            lineIndex >= item.node.lineStart! &&
+            lineIndex <= (item.node.lineEnd ?? item.node.lineStart!))
+          item,
+    ];
+  }
+
   Future<bool> _saveQuote(int a, int b, bool annotate) {
     final rows = a == b ? _quotes.plain : _quotes.dialogue;
     return editBookmark(
@@ -2323,6 +2346,78 @@ class _StoryReaderPageState extends ConsumerState<_StoryReaderBody>
       sourceKind: 'story',
       annotate: annotate,
     );
+  }
+
+  Future<void> _pinQuoteToBoard(int a, int b) async {
+    final rows = a == b ? _quotes.plain : _quotes.dialogue;
+    final startLine = _lines[a].lineIndex;
+    final endLine = _lines[b].lineIndex;
+    final speaker = a == b ? _speakerOf(a) : '';
+    final quoteText = rows.getRange(a, b + 1).join('\n').trim();
+
+    String portraitId = '';
+    if (speaker.isNotEmpty && _speakersTappable) {
+      try {
+        portraitId = await ref.read(
+              spriteOfLineProvider(
+                widget.portraitSources[startLine] ??
+                    (storyId: widget.storyId, lineIndex: startLine),
+              ).future,
+            ) ??
+            '';
+      } catch (_) {}
+    }
+
+    String artId = '';
+    final shots = _art?.shots;
+    if (shots != null && shots.isNotEmpty) {
+      for (final shot in shots) {
+        if (shot.at <= endLine &&
+            (shot.until == null || shot.until! >= startLine)) {
+          artId = shot.image;
+        }
+      }
+    }
+
+    int? yearFrom;
+    int? yearTo;
+    var isParallel = false;
+    final timeline = ref.read(terraTimelineProvider).valueOrNull;
+    if (timeline != null) {
+      for (final ev in timeline.events) {
+        if (ev.sources.any((s) => s.storyId == widget.storyId)) {
+          yearFrom = ev.yearFrom;
+          yearTo = ev.yearTo;
+          isParallel = ev.parallel;
+          break;
+        }
+      }
+    }
+
+    if (!mounted) return;
+    final draft = EvidenceNode(
+      id: generateEvidenceId('en'),
+      boardId: '',
+      kind: EvidenceNodeKind.quote,
+      title: _storyTitle.trim().isNotEmpty
+          ? _storyTitle.trim()
+          : fallbackStoryLabel(widget.storyId),
+      subtitle: _collectionTitle.trim(),
+      snippet: quoteText,
+      speaker: speaker,
+      portraitId: portraitId,
+      artId: artId,
+      ref: LibraryRef.story(widget.storyId).toString(),
+      lineStart: startLine,
+      lineEnd: endLine,
+      yearFrom: yearFrom,
+      yearTo: yearTo,
+      isParallel: isParallel,
+      verdict: EvidenceVerdict.verified,
+      isPlaced: false,
+      createdAt: DateTime.now(),
+    );
+    await showPinToEvidenceBoardSheet(context, ref, draftNode: draft);
   }
 
   Future<void> _editBookmarkEntryNote(BookmarkEntry entry) async {
@@ -2490,6 +2585,44 @@ class _StoryReaderPageState extends ConsumerState<_StoryReaderBody>
                                   ),
                                 ),
                             ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (_boardCitationsForLine(line.lineIndex)
+                      case final cited when cited.isNotEmpty)
+                    Tooltip(
+                      message: context.t.evidenceCitedOnBoard(cited.length),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () =>
+                            openEvidenceBoardPage(context, cited.first.board.id),
+                        child: SizedBox(
+                          width: 32,
+                          height: 24,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.hub_sharp,
+                                  key: ValueKey(
+                                    'line-board-mark-${line.lineIndex}',
+                                  ),
+                                  size: 14,
+                                  color: theme.trace,
+                                ),
+                                if (cited.length > 1)
+                                  Text(
+                                    '${cited.length}',
+                                    style: theme.field(
+                                      color: theme.trace,
+                                      size: 12,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
                       ),

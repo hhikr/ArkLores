@@ -2407,4 +2407,455 @@ class AppLocalizationsEn extends AppLocalizations {
   String bookmarkCount(int count) {
     return '$count bookmarks';
   }
+
+  @override
+  String get evidenceBoardsTitle => 'Evidence Boards';
+
+  @override
+  String get evidenceBoardsSubtitle =>
+      'Spatial hex deduction boards, linked citations, and playable briefings';
+
+  @override
+  String get evidenceBoardsSearchHint => 'Search boards, titles, or notes';
+
+  @override
+  String get evidenceBoardsEmpty =>
+      'No evidence boards yet. Start from a template, bookmarks, or an Ask answer.';
+
+  @override
+  String get evidenceBoardCreate => 'New Board';
+
+  @override
+  String get evidenceBoardImport => 'Import .arkboard.json';
+
+  @override
+  String get evidenceBoardTemplates => 'Starter Templates';
+
+  @override
+  String get evidenceBoardMetricBoards => 'Boards';
+
+  @override
+  String get evidenceBoardMetricNodes => 'Nodes';
+
+  @override
+  String get evidenceBoardMetricConflicts => 'Conflicts';
+
+  @override
+  String get evidenceBoardMetricUnplaced => 'Unplaced';
+
+  @override
+  String evidenceBoardNodeCount(int count) {
+    return '$count nodes';
+  }
+
+  @override
+  String evidenceBoardEdgeCount(int count) {
+    return '$count links';
+  }
+
+  @override
+  String evidenceBoardConflictCount(int count) {
+    return '$count conflicts';
+  }
+
+  @override
+  String evidenceBoardUnplacedCount(int count) {
+    return '$count unplaced';
+  }
+
+  @override
+  String get evidenceBoardRename => 'Rename';
+
+  @override
+  String get evidenceBoardDuplicate => 'Duplicate';
+
+  @override
+  String get evidenceBoardExport => 'Export / Share';
+
+  @override
+  String get evidenceBoardDelete => 'Delete';
+
+  @override
+  String evidenceBoardDeleteConfirm(String title) {
+    return 'Delete board “$title” and all its nodes and links?';
+  }
+
+  @override
+  String evidenceBoardImported(String title) {
+    return 'Imported board “$title”';
+  }
+
+  @override
+  String evidenceBoardImportFailed(String reason) {
+    return 'Import failed: $reason';
+  }
+
+  @override
+  String get evidenceBoardLoading => 'Loading evidence board';
+
+  @override
+  String get evidenceBoardLoadFailed => 'Failed to load';
+
+  @override
+  String get evidenceViewCanvas => 'Canvas';
+
+  @override
+  String get evidenceViewOutline => 'Outline';
+
+  @override
+  String get evidenceViewTimeline => 'Timeline';
+
+  @override
+  String get evidenceAddNode => 'Add Node';
+
+  @override
+  String get evidenceUnplacedTray => 'Unplaced Tray';
+
+  @override
+  String get evidenceUndo => 'Undo';
+
+  @override
+  String get evidenceRedo => 'Redo';
+
+  @override
+  String get evidenceUndone => 'Undid last change';
+
+  @override
+  String get evidenceRedone => 'Redid change';
+
+  @override
+  String get evidenceFilter => 'Filter & Search';
+
+  @override
+  String get evidenceTidy => 'Hex Tidy';
+
+  @override
+  String get evidencePlay => 'Play';
+
+  @override
+  String get evidenceRotate => 'Toggle Landscape';
+
+  @override
+  String get evidenceSearchHint => 'Search titles, quotes, speakers, or refs';
+
+  @override
+  String get evidenceLink => 'Link';
+
+  @override
+  String get evidenceLinkBanner =>
+      'Link mode: tap a target node or an empty hex to create and link';
+
+  @override
+  String get evidenceLinkCreated => 'Link created';
+
+  @override
+  String get evidenceLinkReverse => 'Flip';
+
+  @override
+  String get evidenceLinkConfirm => 'Confirm Link';
+
+  @override
+  String get evidenceSpotlight => 'Spotlight';
+
+  @override
+  String get evidenceSpotlightActive =>
+      'Spotlight active · showing connected chain';
+
+  @override
+  String get evidenceSpotlightExit => 'Exit';
+
+  @override
+  String get evidenceMultiSelect => 'Multi-Select';
+
+  @override
+  String evidenceSelectedCount(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String get evidenceClearSelection => 'Deselect';
+
+  @override
+  String get evidenceOpenSource => 'Source';
+
+  @override
+  String get evidenceAskAi => 'Ask AI';
+
+  @override
+  String get evidenceEdit => 'Edit';
+
+  @override
+  String get evidenceInspect => 'Inspect';
+
+  @override
+  String get evidenceMore => 'More';
+
+  @override
+  String get evidenceCancel => 'Cancel';
+
+  @override
+  String get evidenceSave => 'Save';
+
+  @override
+  String get evidenceConfirm => 'Confirm';
+
+  @override
+  String get evidenceBack => 'Back';
+
+  @override
+  String get evidenceKindQuote => 'Quote';
+
+  @override
+  String get evidenceKindCharacter => 'Character';
+
+  @override
+  String get evidenceKindCg => 'CG / Scene';
+
+  @override
+  String get evidenceKindTimeline => 'Timeline';
+
+  @override
+  String get evidenceKindHypothesis => 'Hypothesis';
+
+  @override
+  String get evidenceKindConclusion => 'Conclusion';
+
+  @override
+  String get evidenceEdgeSupports => 'Supports';
+
+  @override
+  String get evidenceEdgeTimeline => 'Timeline';
+
+  @override
+  String get evidenceEdgeContradicts => 'Contradicts';
+
+  @override
+  String get evidenceEdgeIdentity => 'Identity';
+
+  @override
+  String get evidenceEdgeHypothesis => 'Provisional';
+
+  @override
+  String get evidenceVerdictUnverified => 'Unverified';
+
+  @override
+  String get evidenceVerdictVerified => 'Verified';
+
+  @override
+  String get evidenceVerdictDisputed => 'Disputed';
+
+  @override
+  String get evidenceVerdictRefuted => 'Refuted';
+
+  @override
+  String get evidenceActionAppear => 'Create';
+
+  @override
+  String get evidenceActionFocus => 'Focus';
+
+  @override
+  String get evidenceActionReveal => 'Reveal';
+
+  @override
+  String get evidenceActionRefute => 'Refute';
+
+  @override
+  String get evidenceActionOverview => 'Overview';
+
+  @override
+  String get evidenceFlowTopo => 'Causal Topo';
+
+  @override
+  String get evidenceFlowTimeline => 'Timeline';
+
+  @override
+  String get evidenceFlowCreated => 'Created';
+
+  @override
+  String get evidenceTidyCausal => 'Causal Flow';
+
+  @override
+  String get evidenceTidyChrono => 'Chronological';
+
+  @override
+  String get evidenceTidyCluster => 'Cluster Islands';
+
+  @override
+  String get evidenceSaveToMaterials => 'Save to My Materials';
+
+  @override
+  String get evidenceSavedToMaterials => 'Saved Markdown to My Materials';
+
+  @override
+  String get evidencePlaybackManual => 'Manual';
+
+  @override
+  String get evidencePlaybackAuto => 'Auto';
+
+  @override
+  String get evidencePlaybackClean => 'Clean';
+
+  @override
+  String get evidencePlaybackPrev => 'Previous step';
+
+  @override
+  String get evidencePlaybackNext => 'Next step';
+
+  @override
+  String get evidencePlaybackPause => 'Pause';
+
+  @override
+  String get evidencePlaybackResume => 'Play';
+
+  @override
+  String get evidencePlaybackExit => 'Exit playback';
+
+  @override
+  String get evidencePlaybackFilmstrip => 'Filmstrip';
+
+  @override
+  String get evidencePlaybackResetAuto => 'Reset Auto-Flow';
+
+  @override
+  String get evidencePlaybackAddStep => 'Add Step';
+
+  @override
+  String get evidencePlaybackEditStep => 'Edit Step';
+
+  @override
+  String get evidencePlaybackDeleteStep => 'Delete Step';
+
+  @override
+  String get evidencePlaybackMoveUp => 'Move earlier';
+
+  @override
+  String get evidencePlaybackMoveDown => 'Move later';
+
+  @override
+  String get evidencePlaybackCleanHint =>
+      'Tap center to pause · Double-tap or Back to exit';
+
+  @override
+  String get evidencePlaybackPausedInspect =>
+      'Paused · tap a card to inspect source';
+
+  @override
+  String get evidencePlaybackJumpSource => 'Jump to Source';
+
+  @override
+  String get evidencePlaybackNoSteps =>
+      'Add at least one placed node before playing';
+
+  @override
+  String get evidencePlaybackDurationMs => 'Duration (ms, 0 = auto)';
+
+  @override
+  String get evidencePlaybackCaption => 'Step caption';
+
+  @override
+  String get evidencePlaybackTargetNodes => 'Target nodes';
+
+  @override
+  String get evidencePlaybackSpeed => 'Playback speed';
+
+  @override
+  String evidenceEntrySummary(int boards, int nodes) {
+    return '$boards boards · $nodes nodes';
+  }
+
+  @override
+  String get evidenceEntryEmpty =>
+      'Organize quotes, timelines, and theories on a hex canvas';
+
+  @override
+  String get evidenceEntryOpen => 'Open';
+
+  @override
+  String get evidencePinToBoard => 'Pin to Evidence Board';
+
+  @override
+  String evidencePinnedToBoard(String title) {
+    return 'Pinned to “$title” Unplaced Tray';
+  }
+
+  @override
+  String get evidencePinPickBoard => 'Pin to Evidence Board';
+
+  @override
+  String get evidencePinNewBoard => 'Create New Board & Pin';
+
+  @override
+  String get evidencePinGoToBoard => 'Open Board';
+
+  @override
+  String get evidenceGenerateFromBookmarks => 'Generate Evidence Board';
+
+  @override
+  String evidenceGeneratedFromBookmarks(int count) {
+    return 'Generated board from $count bookmarks';
+  }
+
+  @override
+  String get evidenceAddToBoard => 'Add to Board';
+
+  @override
+  String get evidenceConvertToBoard => 'To Evidence Board';
+
+  @override
+  String get evidenceConvertToBoardHint =>
+      'Convert this answer and its citations into a playable evidence board (0 tokens)';
+
+  @override
+  String get evidencePasteBackToBoard => 'Paste to Board';
+
+  @override
+  String get evidencePasteBackToBoardHint =>
+      'Append verified findings back to the source evidence board';
+
+  @override
+  String evidencePastedBack(int count, String title) {
+    return 'Appended $count findings to “$title”';
+  }
+
+  @override
+  String evidenceCitedOnBoard(int count) {
+    return 'Cited in $count evidence board(s)';
+  }
+
+  @override
+  String get evidenceSourceUnavailable =>
+      'No jumpable source attached to this card';
+
+  @override
+  String evidenceAiReturnBanner(String title) {
+    return 'Verifying for board “$title”';
+  }
+
+  @override
+  String get evidenceTemplateBlankTitle => 'Blank Board';
+
+  @override
+  String get evidenceTemplateBlankDesc =>
+      'Start from a clean hex grid for freeform note-taking.';
+
+  @override
+  String get evidenceTemplateCorroborationTitle => 'Multi-Source Corroboration';
+
+  @override
+  String get evidenceTemplateCorroborationDesc =>
+      '3 source cards converging on 1 conclusion for cross-checking.';
+
+  @override
+  String get evidenceTemplateTimelineTitle => 'Timeline Consistency Audit';
+
+  @override
+  String get evidenceTemplateTimelineDesc =>
+      'Compare main and side chronologies to spot temporal inversions.';
+
+  @override
+  String get evidenceTemplateIdentityTitle => 'Character & Dossier Compare';
+
+  @override
+  String get evidenceTemplateIdentityDesc =>
+      'Contrast two dossiers and citations to test a hypothesis.';
 }

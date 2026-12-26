@@ -1,0 +1,883 @@
+import 'package:arklores/core/agent/chat_message.dart';
+import 'package:arklores/core/agent/story_answer.dart';
+import 'package:arklores/core/evidence_board/evidence_auto_flow.dart';
+import 'package:arklores/core/evidence_board/evidence_board_models.dart';
+import 'package:arklores/core/evidence_board/evidence_share.dart';
+import 'package:arklores/core/gamedata/terra_timeline.dart';
+import 'package:arklores/core/llm/llm_client.dart';
+import 'package:arklores/core/materials/material_provider.dart';
+import 'package:arklores/core/userdata/library_ref.dart';
+import 'package:arklores/core/userdata/user_data_provider.dart';
+import 'package:arklores/features/ai/bookmarks_page.dart';
+import 'package:arklores/features/ai/quote_selection.dart';
+import 'package:arklores/features/ai/widgets/chat_bubble.dart';
+import 'package:arklores/features/evidence_board/evidence_board_page.dart';
+import 'package:arklores/features/evidence_board/evidence_boards_page.dart';
+import 'package:arklores/features/evidence_board/evidence_painters.dart';
+import 'package:arklores/features/evidence_board/evidence_router.dart';
+import 'package:arklores/features/evidence_board/playback/playback_controls.dart';
+import 'package:arklores/features/evidence_board/playback/playback_engine.dart';
+import 'package:arklores/features/library/hex_graph/hex_graph_viewport.dart';
+import 'package:arklores/features/library/material_pages.dart';
+import 'package:arklores/shared/l10n/l10n.dart';
+import 'package:arklores/shared/providers/handoff_provider.dart';
+import 'package:arklores/shared/providers/settings_provider.dart';
+import 'package:arklores/shared/providers/theme_provider.dart';
+import 'package:arklores/shared/theme/endfield_theme_tokens.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/memory_user_store.dart';
+
+class _IdleMaterialLibrary extends MaterialLibraryController {
+  _IdleMaterialLibrary(super.ref) : super(load: false) {
+    state = const MaterialLibraryState();
+  }
+}
+
+Widget _wrapTestApp({
+  required MemoryUserStore store,
+  required Widget home,
+  Locale locale = const Locale('zh'),
+  bool disableAnimations = false,
+  List<Override> extraOverrides = const [],
+}) {
+  return ProviderScope(
+    key: ValueKey(
+      'm3-${locale.languageCode}-$disableAnimations-${identityHashCode(store)}',
+    ),
+    overrides: [
+      userDataStoreProvider.overrideWith((ref) async => store),
+      themeProvider.overrideWith(
+        (ref) => ThemeNotifier(
+          EndfieldThemeTokens(),
+          choice: AppTheme.endfield,
+        ),
+      ),
+      materialLibraryProvider.overrideWith(_IdleMaterialLibrary.new),
+      ...extraOverrides,
+    ],
+    child: MaterialApp(
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      builder: (context, child) {
+        if (!disableAnimations) return child!;
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        );
+      },
+      home: home,
+    ),
+  );
+}
+
+EvidenceBoardSnapshot _buildPlaybackBoard({String boardId = 'eb_m3_play'}) {
+  final now = DateTime(2026, 12, 26, 9);
+  final n1 = EvidenceNode(
+    id: 'n1',
+    boardId: boardId,
+    kind: EvidenceNodeKind.quote,
+    title: '第一条原文摘录',
+    subtitle: 'MAIN 01-01',
+    speaker: '观察员',
+    snippet: '监控记录显示能量读数于零时出现第一次波动。',
+    ref: 'story:obt/main/level_main_01_beg.txt',
+    lineStart: 10,
+    lineEnd: 12,
+    yearFrom: 1094,
+    hexQ: 0,
+    hexR: 0,
+    createdAt: now,
+  );
+  final n2 = EvidenceNode(
+    id: 'n2',
+    boardId: boardId,
+    kind: EvidenceNodeKind.timeline,
+    title: '泰拉年表事件',
+    subtitle: '1095 年',
+    snippet: '档案记载外勤队次年抵达现场复查。',
+    ref: 'record:timeline/sample_ev_01',
+    timelineEventId: 'timeline/sample_ev_01',
+    yearFrom: 1095,
+    hexQ: 2,
+    hexR: 0,
+    createdAt: now.add(const Duration(seconds: 1)),
+  );
+  final n3 = EvidenceNode(
+    id: 'n3',
+    boardId: boardId,
+    kind: EvidenceNodeKind.hypothesis,
+    title: '待证假说：信号来源',
+    body: '两次波动可能源自同一套旧装置。',
+    verdict: EvidenceVerdict.unverified,
+    requiredClues: 2,
+    hexQ: 1,
+    hexR: 2,
+    createdAt: now.add(const Duration(seconds: 2)),
+  );
+  final n4 = EvidenceNode(
+    id: 'n4',
+    boardId: boardId,
+    kind: EvidenceNodeKind.conclusion,
+    title: '阶段结论：回路已被改写',
+    body: '结合原文与年表记录，装置读数曾被人工重置。',
+    verdict: EvidenceVerdict.verified,
+    hexQ: 3,
+    hexR: 2,
+    createdAt: now.add(const Duration(seconds: 3)),
+  );
+
+  final e1 = EvidenceEdge(
+    id: 'e1',
+    boardId: boardId,
+    fromNodeId: 'n1',
+    toNodeId: 'n3',
+    kind: EvidenceEdgeKind.supports,
+    isGrounded: true,
+    createdAt: now,
+  );
+  final e2 = EvidenceEdge(
+    id: 'e2',
+    boardId: boardId,
+    fromNodeId: 'n2',
+    toNodeId: 'n4',
+    kind: EvidenceEdgeKind.supports,
+    isGrounded: true,
+    createdAt: now,
+  );
+
+  return EvidenceBoardSnapshot(
+    board: EvidenceBoard(
+      id: boardId,
+      title: '测试演播证据板',
+      subtitle: 'PLAYBACK TEST',
+      createdAt: now,
+      updatedAt: now,
+    ),
+    nodes: [n1, n2, n3, n4],
+    edges: [e1, e2],
+  );
+}
+
+void main() {
+  group('Manim Playback Engine Primitives & Reduced Motion', () {
+    test('evaluates all 5 Manim primitives deterministically', () {
+      final snap = _buildPlaybackBoard();
+      final metrics = EvidenceWorldMetrics.fromSnapshot(snap);
+      final steps = [
+        const EvidenceStep(
+          id: 's0',
+          boardId: 'eb_m3_play',
+          stepIndex: 0,
+          action: EvidenceStepAction.appear,
+          targetNodeIds: ['n1', 'n2', 'n3'],
+          targetEdgeIds: ['e1'],
+          caption: '多节点错峰入场',
+        ),
+        const EvidenceStep(
+          id: 's1',
+          boardId: 'eb_m3_play',
+          stepIndex: 1,
+          action: EvidenceStepAction.focus,
+          targetNodeIds: ['n1'],
+          caption: '聚焦核心原文',
+        ),
+        const EvidenceStep(
+          id: 's2',
+          boardId: 'eb_m3_play',
+          stepIndex: 2,
+          action: EvidenceStepAction.reveal,
+          targetNodeIds: ['n3'],
+          targetEdgeIds: ['e1'],
+          caption: '揭晓假说',
+        ),
+        const EvidenceStep(
+          id: 's3',
+          boardId: 'eb_m3_play',
+          stepIndex: 3,
+          action: EvidenceStepAction.refute,
+          targetNodeIds: ['n4'],
+          targetEdgeIds: ['e2'],
+          caption: '证伪反例',
+        ),
+        const EvidenceStep(
+          id: 's4',
+          boardId: 'eb_m3_play',
+          stepIndex: 4,
+          action: EvidenceStepAction.overview,
+          caption: '总览全图',
+        ),
+      ];
+
+      // 1. Create + LaggedStart (90ms stagger across n1, n2, n3)
+      final lagMid = evaluatePlaybackVisualState(
+        board: snap,
+        steps: steps,
+        stepIndex: 0,
+        progress: 0.28,
+      );
+      expect(lagMid.isActive, isTrue);
+      expect(lagMid.edgeDrawProgress, greaterThan(0.0));
+      expect(lagMid.edgeDrawProgress, lessThan(1.0));
+      expect(
+        lagMid.nodeAppearProgress['n1']!,
+        greaterThan(lagMid.nodeAppearProgress['n2']!),
+      );
+      expect(
+        lagMid.nodeAppearProgress['n2']!,
+        greaterThan(lagMid.nodeAppearProgress['n3']!),
+      );
+
+      // 2. FocusOn / Circumscribe (dim non-focus to 0.24 + clockwise scan)
+      final focusMid = evaluatePlaybackVisualState(
+        board: snap,
+        steps: steps,
+        stepIndex: 1,
+        progress: 0.5,
+      );
+      expect(focusMid.dimmedOpacity, closeTo(0.24, 0.001));
+      expect(focusMid.activeNodeIds, {'n1'});
+      expect(focusMid.visibleNodeIds, containsAll(['n1', 'n2', 'n3']));
+      expect(focusMid.focusScanProgress, greaterThan(0.5));
+
+      // 3. ReplacementTransform (reveal shutter vs refute strike)
+      final revealState = evaluatePlaybackVisualState(
+        board: snap,
+        steps: steps,
+        stepIndex: 2,
+        progress: 0.6,
+      );
+      expect(revealState.transformNodeId, 'n3');
+      expect(revealState.isRefuteTransform, isFalse);
+      expect(revealState.transformProgress, greaterThan(0.0));
+
+      final refuteState = evaluatePlaybackVisualState(
+        board: snap,
+        steps: steps,
+        stepIndex: 3,
+        progress: 0.6,
+      );
+      expect(refuteState.transformNodeId, 'n4');
+      expect(refuteState.isRefuteTransform, isTrue);
+      expect(refuteState.transformProgress, greaterThan(0.0));
+
+      // 4. Overview & MoveCamera bounding frame
+      final overviewState = evaluatePlaybackVisualState(
+        board: snap,
+        steps: steps,
+        stepIndex: 4,
+        progress: 1.0,
+      );
+      expect(overviewState.visibleNodeIds, {'n1', 'n2', 'n3', 'n4'});
+      expect(overviewState.dimmedOpacity, 1.0);
+
+      final focusCam = computeStepCameraFrame(
+        step: steps[1],
+        board: snap,
+        metrics: metrics,
+        viewport: const Size(800, 600),
+      );
+      final overviewCam = computeStepCameraFrame(
+        step: steps[4],
+        board: snap,
+        metrics: metrics,
+        viewport: const Size(800, 600),
+      );
+      expect(focusCam.scale, greaterThan(overviewCam.scale));
+      expect(overviewCam.worldCenter, metrics.contentBounds.center);
+    });
+
+    testWidgets(
+      'Reduced-motion snaps instantly & Pause-to-Source preserves exact state',
+      (tester) async {
+        final store = MemoryUserStore();
+        final snap = _buildPlaybackBoard();
+        await store.saveEvidenceBoardSnapshot(snap);
+        final camera = HexGraphCameraController();
+        addTearDown(camera.dispose);
+
+        final openedNodes = <EvidenceNode>[];
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            disableAnimations: true,
+            home: EvidenceBoardPage(
+              boardId: snap.board.id,
+              cameraController: camera,
+              onOpenSource: (ctx, node) async {
+                openedNodes.add(node);
+                // Simulate camera disturbance while subpage is open.
+                camera.setTransform(
+                  translation: const Offset(-999, -999),
+                  scale: 0.4,
+                );
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Enter default M3 Manim playback overlay.
+        await tester.tap(find.byKey(const ValueKey('dock-play-btn')));
+        await tester.pumpAndSettle();
+        expect(find.byType(EvidencePlaybackOverlay), findsOneWidget);
+
+        final overlayState = tester.state<EvidencePlaybackOverlayState>(
+          find.byType(EvidencePlaybackOverlay),
+        );
+        // Under disableAnimations: true, primitive snaps immediately to 1.0.
+        expect(overlayState.engine.reducedMotion, isTrue);
+        expect(overlayState.engine.primitiveProgress, 1.0);
+
+        final savedStepBefore = overlayState.engine.currentStepIndex;
+        final savedTranslationBefore = camera.translation;
+        final savedScaleBefore = camera.scale;
+
+        // Open Pause-to-Source anchored card and click Jump to Source.
+        await tester.tap(find.byKey(const ValueKey('playback-pause-source-btn')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('pause-inspect-anchored-card')),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.byKey(const ValueKey('pause-inspect-open-source')));
+        await tester.pumpAndSettle();
+
+        expect(openedNodes, hasLength(1));
+        expect(openedNodes.first.ref, 'story:obt/main/level_main_01_beg.txt');
+        // Exact step & camera transform restored after subpage pop.
+        expect(overlayState.engine.currentStepIndex, savedStepBefore);
+        expect(camera.translation, savedTranslationBefore);
+        expect(camera.scale, closeTo(savedScaleBefore, 0.0001));
+      },
+    );
+  });
+
+  group('Playback Modes (Manual / Auto / Clean) & Step Filmstrip', () {
+    testWidgets(
+      'Manual 30/40/30 zones, Auto speed cycle, Clean mode, and Filmstrip CRUD',
+      (tester) async {
+        tester.view.physicalSize = const Size(900, 700);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final store = MemoryUserStore();
+        final snap = _buildPlaybackBoard();
+        await store.saveEvidenceBoardSnapshot(snap);
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            disableAnimations: true,
+            home: EvidenceBoardPage(boardId: snap.board.id),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Start playback
+        await tester.tap(find.byKey(const ValueKey('dock-play-btn')));
+        await tester.pumpAndSettle();
+
+        final totalSteps = compileAutoFlowSteps(snap).length;
+        expect(totalSteps, greaterThanOrEqualTo(3));
+        expect(
+          find.text('01 / ${totalSteps.toString().padLeft(2, '0')}'),
+          findsOneWidget,
+        );
+
+        // Manual Right 30% zone advances step; Left 30% zone goes back.
+        await tester.tap(find.byKey(const ValueKey('playback-zone-next')));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('02 / ${totalSteps.toString().padLeft(2, '0')}'),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const ValueKey('playback-zone-prev')));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('01 / ${totalSteps.toString().padLeft(2, '0')}'),
+          findsOneWidget,
+        );
+
+        // Switch to Auto-Play mode and cycle speeds: 1x -> 1.5x -> 0.75x -> 1x.
+        await tester.tap(find.text('自动播放'));
+        await tester.pump();
+        expect(find.byKey(const ValueKey('playback-speed-btn')), findsOneWidget);
+        expect(find.text('1x'), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('playback-speed-btn')));
+        await tester.pump();
+        expect(find.text('1.5x'), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('playback-speed-btn')));
+        await tester.pump();
+        expect(find.text('0.75x'), findsOneWidget);
+
+        // Pause Auto-Play before opening Step Filmstrip.
+        await tester.tap(find.byKey(const ValueKey('playback-play-pause-btn')));
+        await tester.pump();
+
+        // Open Step Filmstrip: switch strategy, reorder, add step, reset auto.
+        await tester.tap(find.byKey(const ValueKey('playback-filmstrip-toggle')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('playback-step-filmstrip')),
+          findsOneWidget,
+        );
+
+        // Switch Auto-Flow strategy to Timeline.
+        await tester.tap(find.text('泰拉编年'));
+        await tester.pumpAndSettle();
+        final afterStrategy = await store.loadEvidenceBoard(snap.board.id);
+        expect(afterStrategy!.board.autoFlow, EvidenceFlowStrategy.timeline);
+
+        // Reorder step 0 -> step 1 (creates custom steps).
+        await tester.tap(find.byKey(const ValueKey('filmstrip-move-down')));
+        await tester.pumpAndSettle();
+        final afterReorder = await store.loadEvidenceBoard(snap.board.id);
+        expect(afterReorder!.steps, isNotEmpty);
+        expect(
+          find.byKey(const ValueKey('filmstrip-reset-auto')),
+          findsOneWidget,
+        );
+
+        // Reset back to Auto-Flow.
+        await tester.tap(find.byKey(const ValueKey('filmstrip-reset-auto')));
+        await tester.pumpAndSettle();
+        final afterReset = await store.loadEvidenceBoard(snap.board.id);
+        expect(afterReset!.steps, isEmpty);
+
+        // Switch to Clean Presentation mode.
+        await tester.tap(find.text('纯净录屏'));
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('playback-clean-chrome')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('playback-exit-btn')), findsNothing);
+
+        // Tap center in Clean mode toggles pause overlay; exit Clean mode.
+        await tester.tap(find.byKey(const ValueKey('playback-clean-gesture')));
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(
+          find.byKey(const ValueKey('playback-clean-pause-overlay')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const ValueKey('clean-exit-btn')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('playback-exit-btn')), findsOneWidget);
+
+        // Exit playback completely back to canvas docks.
+        await tester.tap(find.byKey(const ValueKey('playback-exit-btn')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('dock-play-btn')), findsOneWidget);
+      },
+    );
+  });
+
+  group('All 6 App Ecosystem Integrations & Save to Materials', () {
+    testWidgets(
+      'SupplementalMaterialsView displays live Evidence Boards entry card and opens Hub',
+      (tester) async {
+        final store = MemoryUserStore();
+        await store.saveEvidenceBoardSnapshot(_buildPlaybackBoard());
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            home: const Scaffold(body: SupplementalMaterialsView()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final card = find.byKey(const ValueKey('materials-evidence-boards-card'));
+        expect(card, findsOneWidget);
+        expect(find.text('1 块证据板 · 4 个节点'), findsOneWidget);
+
+        await tester.tap(card);
+        await tester.pumpAndSettle();
+        expect(find.byType(EvidenceBoardsPage), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'BookmarksPage Generate Evidence Board button creates and opens board',
+      (tester) async {
+        final store = MemoryUserStore();
+        await store.saveBookmark(
+          item: LibraryRef.story('obt/main/level_main_01_beg.txt'),
+          title: '主线第一章',
+          lineIndex: 4,
+          endLineIndex: 6,
+          snippet: '现场遗留了未熄灭的信号灯。',
+          quote: '现场遗留了未熄灭的信号灯。',
+          speaker: '记录者',
+          note: '重要线索',
+          collectionId: 'main_1',
+          collectionTitle: '主线一章',
+        );
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            home: const BookmarksPage(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final genBtn = find.byKey(const ValueKey('bookmarks-to-board'));
+        expect(genBtn, findsOneWidget);
+        await tester.tap(genBtn);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(EvidenceBoardPage), findsOneWidget);
+        final boards = await store.listEvidenceBoards();
+        expect(boards, hasLength(1));
+        expect(boards.first.nodeCount, 1);
+      },
+    );
+
+    testWidgets(
+      'QuoteSelection pin action & showPinToEvidenceBoardSheet drop node into Unplaced Tray',
+      (tester) async {
+        final store = MemoryUserStore();
+        final existing = _buildPlaybackBoard(boardId: 'eb_pin_target');
+        await store.saveEvidenceBoardSnapshot(existing);
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) => QuoteSelection(
+                  count: 2,
+                  textAt: (i) => i == 0 ? '第一行台词正文' : '第二行台词正文',
+                  onSave: (_, __, ___) async => true,
+                  onPinToBoard: (start, end) async {
+                    final draft = EvidenceNode(
+                      id: generateEvidenceId('en'),
+                      boardId: '',
+                      kind: EvidenceNodeKind.quote,
+                      title: '测试剧情章',
+                      snippet: '第一行台词正文',
+                      ref: 'story:obt/main/level_main_01_beg.txt',
+                      lineStart: start,
+                      lineEnd: end,
+                      isPlaced: false,
+                      createdAt: DateTime(2026, 12, 26),
+                    );
+                    await showPinToEvidenceBoardSheet(
+                      context,
+                      ref,
+                      draftNode: draft,
+                    );
+                  },
+                  child: ListView(
+                    children: const [
+                      QuoteRow(
+                        index: 0,
+                        child: Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Text('第一行台词正文'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Trigger selection via state API (matching reader long-press flow).
+        final rowCtx = tester.element(find.text('第一行台词正文'));
+        final qs = tester.state<QuoteSelectionState>(find.byType(QuoteSelection));
+        qs.select(0, rowCtx);
+        await tester.pumpAndSettle();
+
+        final pinBtn = find.byKey(const ValueKey('line-action-pin-board'));
+        expect(pinBtn, findsOneWidget);
+        await tester.tap(pinBtn);
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const ValueKey('pin-board-option-eb_pin_target')),
+        );
+        await tester.pumpAndSettle();
+
+        final reloaded = await store.loadEvidenceBoard('eb_pin_target');
+        expect(reloaded!.unplacedNodes, hasLength(1));
+        expect(reloaded.unplacedNodes.first.snippet, '第一行台词正文');
+      },
+    );
+
+    testWidgets(
+      'TimelineEvent pin preserves Terra year, parallel flag, and record:timeline ref',
+      (tester) async {
+        final store = MemoryUserStore();
+        final board = _buildPlaybackBoard(boardId: 'eb_timeline_pin');
+        await store.saveEvidenceBoardSnapshot(board);
+
+        const event = TimelineEvent(
+          id: 'timeline/ev_parallel_1099',
+          sort: 42,
+          era: '泰拉历',
+          heading: '1099年',
+          yearFrom: 1099,
+          yearTo: 1100,
+          timeLabel: '1099年',
+          content: '某平行分支事件记录。',
+          parallel: true,
+        );
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) => Center(
+                  child: GestureDetector(
+                    key: const ValueKey('trigger-timeline-pin'),
+                    onTap: () => showPinToEvidenceBoardSheet(
+                      context,
+                      ref,
+                      draftNode: EvidenceNode(
+                        id: generateEvidenceId('en'),
+                        boardId: '',
+                        kind: EvidenceNodeKind.timeline,
+                        title: event.where,
+                        snippet: event.content,
+                        ref: 'record:${event.id}',
+                        timelineEventId: event.id,
+                        yearFrom: event.yearFrom,
+                        yearTo: event.yearTo,
+                        isParallel: event.parallel,
+                        isPlaced: false,
+                        createdAt: DateTime(2026, 12, 26),
+                      ),
+                    ),
+                    child: const Text('PIN'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('trigger-timeline-pin')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('pin-board-option-eb_timeline_pin')),
+        );
+        await tester.pumpAndSettle();
+
+        final reloaded = await store.loadEvidenceBoard('eb_timeline_pin');
+        final pinned = reloaded!.unplacedNodes.single;
+        expect(pinned.kind, EvidenceNodeKind.timeline);
+        expect(pinned.yearFrom, 1099);
+        expect(pinned.yearTo, 1100);
+        expect(pinned.isParallel, isTrue);
+        expect(pinned.ref, 'record:timeline/ev_parallel_1099');
+      },
+    );
+
+    testWidgets(
+      'ChatBubble 0-token Convert, askAiForEvidenceNodes, and Paste-Back round-trip',
+      (tester) async {
+        final store = MemoryUserStore();
+        final sourceBoard = _buildPlaybackBoard(boardId: 'eb_ai_loop');
+        await store.saveEvidenceBoardSnapshot(sourceBoard);
+
+        const validApi = LLMConfig(
+          chatBaseUrl: 'https://example.com/v1',
+          chatApiKey: 'sk-test',
+          chatModel: 'test-model',
+        );
+
+        final storyMsg = ChatMessage(
+          id: 'msg_story_1',
+          role: MessageRole.assistant,
+          content: '${formatStoryAnswerEnvelope(StoryAnswerStatus.answered)}\n'
+              '[FACT_CHECK_VERDICT:supported]\n'
+              '## 查证结论\n\n'
+              '原文记录证实了零时波动与旧装置重置有关。'
+              '[story:obt/main/level_main_02_beg.txt:5-7]\n',
+          timestamp: DateTime(2026, 12, 26),
+        );
+
+        late WidgetRef capturedRef;
+        late BuildContext capturedCtx;
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            extraOverrides: [
+              initialApiConfigProvider.overrideWithValue(validApi),
+            ],
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) {
+                  capturedRef = ref;
+                  capturedCtx = context;
+                  return SingleChildScrollView(
+                    child: ChatBubble(message: storyMsg),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 1. 0-token "转为证据板" button is visible on completed storyAnswer
+        expect(find.byKey(const ValueKey('answer-to-board')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('answer-paste-back-board')),
+          findsNothing,
+        );
+
+        // 2. Launch reverse AI verification from hypothesis node 'n3'.
+        await askAiForEvidenceNodes(
+          capturedCtx,
+          capturedRef,
+          sourceBoard,
+          {'n3'},
+          null,
+        );
+        await tester.pumpAndSettle();
+
+        expect(capturedRef.read(mainTabRequestProvider), 1);
+        expect(capturedRef.read(askDraftRequestProvider)?.text, contains('待证假说'));
+        expect(
+          capturedRef.read(evidenceReturnTargetProvider)?.boardId,
+          'eb_ai_loop',
+        );
+
+        // 3. Now "回贴到原证据板" button appears on the ChatBubble!
+        final pasteBtn = find.byKey(const ValueKey('answer-paste-back-board'));
+        expect(pasteBtn, findsOneWidget);
+
+        await tester.tap(pasteBtn);
+        await tester.pumpAndSettle();
+
+        // Return target cleared, new cited evidence appended, hypothesis 'n3'
+        // upgraded to verified conclusion, and navigated to EvidenceBoardPage.
+        expect(capturedRef.read(evidenceReturnTargetProvider), isNull);
+        expect(find.byType(EvidenceBoardPage), findsOneWidget);
+
+        final updated = await store.loadEvidenceBoard('eb_ai_loop');
+        expect(updated!.nodes.length, greaterThan(sourceBoard.nodes.length));
+        final upgraded = updated.nodeById('n3')!;
+        expect(upgraded.verdict, EvidenceVerdict.verified);
+        expect(upgraded.kind, EvidenceNodeKind.conclusion);
+      },
+    );
+
+    testWidgets(
+      'saveEvidenceMarkdownToMaterials persists Markdown into UserDataStore',
+      (tester) async {
+        final store = MemoryUserStore();
+        final snap = _buildPlaybackBoard();
+        await store.saveEvidenceBoardSnapshot(snap);
+        final md = exportBoardToMarkdown(snap);
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) => GestureDetector(
+                  key: const ValueKey('save-md-trigger'),
+                  onTap: () => saveEvidenceMarkdownToMaterials(
+                    context,
+                    ref,
+                    snap,
+                    md,
+                  ),
+                  child: const Text('SAVE'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('save-md-trigger')));
+        await tester.pumpAndSettle();
+
+        final materials = await store.materials();
+        expect(materials, hasLength(1));
+        expect(materials.first.title, snap.board.title);
+        expect(materials.first.body, contains(snap.nodes.first.title));
+      },
+    );
+  });
+
+  group('EN & ZH Localization', () {
+    testWidgets(
+      'EvidenceBoardsPage and EvidenceBoardPage render cleanly in both EN and ZH',
+      (tester) async {
+        final store = MemoryUserStore();
+        final snap = _buildPlaybackBoard(boardId: 'eb_l10n');
+        await store.saveEvidenceBoardSnapshot(snap);
+
+        // English locale
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            locale: const Locale('en'),
+            home: const EvidenceBoardsPage(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Evidence Boards'), findsOneWidget);
+        expect(find.text('4 nodes'), findsOneWidget);
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            locale: const Locale('en'),
+            home: EvidenceBoardPage(boardId: snap.board.id),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Canvas'), findsOneWidget);
+        expect(find.text('Outline'), findsOneWidget);
+        expect(find.text('Timeline'), findsOneWidget);
+        expect(find.text('Play'), findsOneWidget);
+
+        // Chinese locale
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            locale: const Locale('zh'),
+            home: const EvidenceBoardsPage(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('证据板'), findsWidgets);
+        expect(find.text('4 节点'), findsOneWidget);
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            locale: const Locale('zh'),
+            home: EvidenceBoardPage(boardId: snap.board.id),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('画布'), findsOneWidget);
+        expect(find.text('大纲'), findsOneWidget);
+        expect(find.text('年表'), findsOneWidget);
+        expect(find.text('推演播放'), findsOneWidget);
+      },
+    );
+  });
+}

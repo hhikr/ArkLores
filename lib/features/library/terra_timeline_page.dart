@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/evidence_board/evidence_board_models.dart';
 import '../../core/gamedata/terra_timeline.dart';
 import '../../core/gamedata/terra_timeline_source_resolver.dart';
 import '../../core/library/library_provider.dart';
@@ -28,6 +29,7 @@ import '../../shared/widgets/story_art_composite.dart';
 import '../ai/speaker_highlight.dart';
 import '../ai/story_reader_page.dart';
 import '../ai/widgets/name_linked_text.dart';
+import '../evidence_board/evidence_router.dart' show showPinToEvidenceBoardSheet;
 import '../wiki/inline_wiki_page.dart';
 import 'collection_page.dart';
 import 'entry_page.dart';
@@ -686,6 +688,8 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
                           context, selectedEvent, src, runtimeResolver,),
                       onAskAi: () =>
                           openAskWithTimelineDraft(context, ref, selectedEvent),
+                      onAddToBoard: () =>
+                          _pinTimelineEventToBoard(selectedEvent),
                       beforePortraitNavigate: () {
                         SystemChrome.setPreferredOrientations(const []);
                         SystemChrome.setEnabledSystemUIMode(
@@ -1015,6 +1019,29 @@ class _TerraTimelinePageState extends ConsumerState<TerraTimelinePage>
       ),
     );
   }
+
+  Future<void> _pinTimelineEventToBoard(TimelineEvent event) async {
+    final draft = EvidenceNode(
+      id: generateEvidenceId('en'),
+      boardId: '',
+      kind: EvidenceNodeKind.timeline,
+      title: event.where.trim().isNotEmpty ? event.where.trim() : event.era,
+      subtitle: [
+        event.timeLabel ?? timelineGroupOf(event),
+        if (event.parallel) context.t.terraTimelineParallel,
+      ].join(' · '),
+      snippet: event.content.trim(),
+      ref: 'record:${event.id}',
+      timelineEventId: event.id,
+      yearFrom: event.yearFrom,
+      yearTo: event.yearTo,
+      isParallel: event.parallel,
+      verdict: EvidenceVerdict.verified,
+      isPlaced: false,
+      createdAt: DateTime.now(),
+    );
+    await showPinToEvidenceBoardSheet(context, ref, draftNode: draft);
+  }
 }
 
 class _TimelineArtActions extends ConsumerWidget {
@@ -1107,6 +1134,7 @@ class _TimelineEventInspector extends ConsumerWidget {
     required this.onStep,
     required this.onOpenSource,
     required this.onAskAi,
+    required this.onAddToBoard,
     required this.beforePortraitNavigate,
   });
 
@@ -1118,6 +1146,7 @@ class _TimelineEventInspector extends ConsumerWidget {
   final ValueChanged<TimelineEvent> onStep;
   final ValueChanged<TimelineSource> onOpenSource;
   final VoidCallback onAskAi;
+  final VoidCallback onAddToBoard;
   final VoidCallback beforePortraitNavigate;
 
   @override
@@ -1293,23 +1322,42 @@ class _TimelineEventInspector extends ConsumerWidget {
           ),
         ),
 
-        // Footer: Ask AI + < index/total > (no Evidence Board button in this phase)
+        // Footer: Ask AI + Add to Evidence Board + < index/total >
         Container(
-          padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+          padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
           decoration: BoxDecoration(
             color: const Color(0xFF111317),
             border: Border(top: BorderSide(color: theme.divider)),
           ),
           child: Row(
             children: [
-              AppButton(
-                '问 AI',
-                small: true,
-                kind: ButtonKind.normal,
-                icon: Icons.chat_sharp,
-                onPressed: onAskAi,
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AppButton(
+                        '问 AI',
+                        small: true,
+                        kind: ButtonKind.normal,
+                        icon: Icons.chat_sharp,
+                        onPressed: onAskAi,
+                      ),
+                      const SizedBox(width: 6),
+                      AppButton(
+                        context.t.evidenceAddToBoard,
+                        key: const ValueKey('timeline-add-to-board'),
+                        small: true,
+                        kind: ButtonKind.normal,
+                        icon: Icons.push_pin_sharp,
+                        onPressed: onAddToBoard,
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 4),
               Tooltip(
                 message: '上一条事件',
                 child: PressBuilder(

@@ -19,6 +19,7 @@ import '../../shared/widgets/smooth_page_route.dart';
 import '../../shared/widgets/theme_aware_card.dart';
 import '../ai/bookmarks_page.dart';
 import '../ai/reading_history_page.dart';
+import '../evidence_board/evidence_router.dart' show openEvidenceBoardsPage;
 import '../library/library_pages.dart';
 import '../library/library_widgets.dart';
 import '../library/material_pages.dart' show SupplementalMaterialsView;
@@ -88,6 +89,12 @@ class _MaterialsPageState extends ConsumerState<MaterialsPage> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                SquareIconButton(
+                  key: const ValueKey('library-evidence-boards'),
+                  tooltip: context.t.evidenceBoardsTitle,
+                  icon: Icons.hub_sharp,
+                  onPressed: () => openEvidenceBoardsPage(context),
+                ),
                 SquareIconButton(
                   key: const ValueKey('library-bookmarks'),
                   tooltip: context.t.bookmarksTitle,

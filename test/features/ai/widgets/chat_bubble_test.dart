@@ -167,7 +167,6 @@ void main() {
         tester,
         _answer(_answered('## 第一阶段\n\n阶段概括。 `$_c5:0-1` `$_c5:3`\n\n[DETAILS]\n\n'
             '细节甲。 `$_c5:0-1`\n\n## 小节\n\n- 细节乙。 `$_c5:3`'),),
-        scroll: false,
       );
       expect(find.text('阶段概括。'), findsOneWidget);
       expect(find.text('出处 2'), findsOneWidget);

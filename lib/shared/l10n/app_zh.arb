@@ -979,5 +979,189 @@
     "placeholders": {
       "count": {"type": "int"}
     }
-  }
+  },
+  "evidenceBoardsTitle": "证据板",
+  "evidenceBoardsSubtitle": "六边形空间推演台、原文溯源与分步动画演示",
+  "evidenceBoardsSearchHint": "搜索证据板标题或说明",
+  "evidenceBoardsEmpty": "还没有证据板。可从通用模板、书签或 AI 问答一键生成。",
+  "evidenceBoardCreate": "新建证据板",
+  "evidenceBoardImport": "导入 .arkboard.json",
+  "evidenceBoardTemplates": "通用结构模板",
+  "evidenceBoardMetricBoards": "证据板",
+  "evidenceBoardMetricNodes": "节点",
+  "evidenceBoardMetricConflicts": "冲突",
+  "evidenceBoardMetricUnplaced": "待布证",
+  "evidenceBoardNodeCount": "{count} 节点",
+  "@evidenceBoardNodeCount": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "evidenceBoardEdgeCount": "{count} 连线",
+  "@evidenceBoardEdgeCount": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "evidenceBoardConflictCount": "{count} 冲突",
+  "@evidenceBoardConflictCount": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "evidenceBoardUnplacedCount": "{count} 待布",
+  "@evidenceBoardUnplacedCount": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "evidenceBoardRename": "重命名",
+  "evidenceBoardDuplicate": "复制副本",
+  "evidenceBoardExport": "导出 / 分享",
+  "evidenceBoardDelete": "删除",
+  "evidenceBoardDeleteConfirm": "永久删除证据板「{title}」及其全部节点与连线？",
+  "@evidenceBoardDeleteConfirm": {
+    "placeholders": {"title": {"type": "String"}}
+  },
+  "evidenceBoardImported": "已导入证据板「{title}」",
+  "@evidenceBoardImported": {
+    "placeholders": {"title": {"type": "String"}}
+  },
+  "evidenceBoardImportFailed": "导入失败：{reason}",
+  "@evidenceBoardImportFailed": {
+    "placeholders": {"reason": {"type": "String"}}
+  },
+  "evidenceBoardLoading": "加载证据板",
+  "evidenceBoardLoadFailed": "加载失败",
+  "evidenceViewCanvas": "画布",
+  "evidenceViewOutline": "大纲",
+  "evidenceViewTimeline": "年表",
+  "evidenceAddNode": "新建节点",
+  "evidenceUnplacedTray": "待布证匣",
+  "evidenceUndo": "撤销",
+  "evidenceRedo": "重做",
+  "evidenceUndone": "已撤销上一步操作",
+  "evidenceRedone": "已重做操作",
+  "evidenceFilter": "搜索与筛选",
+  "evidenceTidy": "整理网格",
+  "evidencePlay": "推演播放",
+  "evidenceRotate": "横竖屏切换",
+  "evidenceSearchHint": "搜索标题、引文、说话人或出处",
+  "evidenceLink": "连线",
+  "evidenceLinkBanner": "连线模式：点击目标节点，或点空白格新建并连线",
+  "evidenceLinkCreated": "已建立关系连线",
+  "evidenceLinkReverse": "反转方向",
+  "evidenceLinkConfirm": "确认连线",
+  "evidenceSpotlight": "聚光链路",
+  "evidenceSpotlightActive": "聚光模式 · 仅高亮关联因果链",
+  "evidenceSpotlightExit": "退出聚光",
+  "evidenceMultiSelect": "框选多选",
+  "evidenceSelectedCount": "已选 {count}",
+  "@evidenceSelectedCount": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "evidenceClearSelection": "取消选中",
+  "evidenceOpenSource": "回原文",
+  "evidenceAskAi": "问 AI",
+  "evidenceEdit": "编辑",
+  "evidenceInspect": "详情",
+  "evidenceMore": "更多",
+  "evidenceCancel": "取消",
+  "evidenceSave": "保存",
+  "evidenceConfirm": "确认",
+  "evidenceBack": "返回",
+  "evidenceKindQuote": "引文",
+  "evidenceKindCharacter": "人物",
+  "evidenceKindCg": "CG / 场景",
+  "evidenceKindTimeline": "年表",
+  "evidenceKindHypothesis": "假说",
+  "evidenceKindConclusion": "结论",
+  "evidenceEdgeSupports": "佐证",
+  "evidenceEdgeTimeline": "时序",
+  "evidenceEdgeContradicts": "冲突",
+  "evidenceEdgeIdentity": "同一人",
+  "evidenceEdgeHypothesis": "待证",
+  "evidenceVerdictUnverified": "待核实",
+  "evidenceVerdictVerified": "成立",
+  "evidenceVerdictDisputed": "存疑",
+  "evidenceVerdictRefuted": "已证伪",
+  "evidenceActionAppear": "渐现",
+  "evidenceActionFocus": "聚焦",
+  "evidenceActionReveal": "揭晓",
+  "evidenceActionRefute": "证伪",
+  "evidenceActionOverview": "总览",
+  "evidenceFlowTopo": "因果拓扑",
+  "evidenceFlowTimeline": "泰拉编年",
+  "evidenceFlowCreated": "录入先后",
+  "evidenceTidyCausal": "因果流排布",
+  "evidenceTidyChrono": "泰拉编年列",
+  "evidenceTidyCluster": "专题簇岛",
+  "evidenceSaveToMaterials": "保存到“我的资料”",
+  "evidenceSavedToMaterials": "已保存结构化大纲到“我的资料”",
+  "evidencePlaybackManual": "手动步进",
+  "evidencePlaybackAuto": "自动播放",
+  "evidencePlaybackClean": "纯净录屏",
+  "evidencePlaybackPrev": "上一幕",
+  "evidencePlaybackNext": "下一幕",
+  "evidencePlaybackPause": "暂停",
+  "evidencePlaybackResume": "播放",
+  "evidencePlaybackExit": "退出推演",
+  "evidencePlaybackFilmstrip": "分镜条",
+  "evidencePlaybackResetAuto": "重置自动编排",
+  "evidencePlaybackAddStep": "新增分镜",
+  "evidencePlaybackEditStep": "编辑分镜",
+  "evidencePlaybackDeleteStep": "删除分镜",
+  "evidencePlaybackMoveUp": "前移",
+  "evidencePlaybackMoveDown": "后移",
+  "evidencePlaybackCleanHint": "轻触中央暂停 · 双击或返回退出",
+  "evidencePlaybackPausedInspect": "已暂停 · 点击卡片查看原文出处",
+  "evidencePlaybackJumpSource": "跳回原文",
+  "evidencePlaybackNoSteps": "请先在画布放置至少一个节点后再开始推演",
+  "evidencePlaybackDurationMs": "停留时长（毫秒，0 为自动）",
+  "evidencePlaybackCaption": "分镜解说字幕",
+  "evidencePlaybackTargetNodes": "关联节点",
+  "evidencePlaybackSpeed": "播放倍速",
+  "evidenceEntrySummary": "{boards} 块证据板 · {nodes} 个节点",
+  "@evidenceEntrySummary": {
+    "placeholders": {
+      "boards": {"type": "int"},
+      "nodes": {"type": "int"}
+    }
+  },
+  "evidenceEntryEmpty": "在六边形画布上串联原文、年表与推论",
+  "evidenceEntryOpen": "进入",
+  "evidencePinToBoard": "钉到证据板",
+  "evidencePinnedToBoard": "已收入「{title}」待布证匣",
+  "@evidencePinnedToBoard": {
+    "placeholders": {"title": {"type": "String"}}
+  },
+  "evidencePinPickBoard": "钉到证据板",
+  "evidencePinNewBoard": "新建证据板并收入",
+  "evidencePinGoToBoard": "前往证据板",
+  "evidenceGenerateFromBookmarks": "生成证据板",
+  "evidenceGeneratedFromBookmarks": "已由 {count} 条书签生成证据板",
+  "@evidenceGeneratedFromBookmarks": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "evidenceAddToBoard": "加入证据板",
+  "evidenceConvertToBoard": "转为证据板",
+  "evidenceConvertToBoardHint": "零 Token 将此回答与出处转为可播放的证据板",
+  "evidencePasteBackToBoard": "回贴到原证据板",
+  "evidencePasteBackToBoardHint": "将查证结果与新出处追加回原证据板",
+  "evidencePastedBack": "已向「{title}」回贴 {count} 条查证线索",
+  "@evidencePastedBack": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "title": {"type": "String"}
+    }
+  },
+  "evidenceCitedOnBoard": "已被 {count} 块证据板引用",
+  "@evidenceCitedOnBoard": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "evidenceSourceUnavailable": "该节点暂未绑定可跳转的原文出处",
+  "evidenceAiReturnBanner": "正在为证据板「{title}」查证",
+  "@evidenceAiReturnBanner": {
+    "placeholders": {"title": {"type": "String"}}
+  },
+  "evidenceTemplateBlankTitle": "空白考据板",
+  "evidenceTemplateBlankDesc": "从零开始自由采证与排布六边形网格。",
+  "evidenceTemplateCorroborationTitle": "多源互证骨架",
+  "evidenceTemplateCorroborationDesc": "3 条待填原文证据汇聚指向 1 条核心推论，适合交叉核验。",
+  "evidenceTemplateTimelineTitle": "时间线冲突排查",
+  "evidenceTemplateTimelineDesc": "对比主线脉络与待核查支线的先后顺序，快速定位时序矛盾。",
+  "evidenceTemplateIdentityTitle": "人物与档案比对",
+  "evidenceTemplateIdentityDesc": "对照两份档案线索与关联引文，验证待证实假说。"
 }
