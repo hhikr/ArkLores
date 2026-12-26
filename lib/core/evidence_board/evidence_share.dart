@@ -193,18 +193,32 @@ EvidenceBoardSnapshot importBoardFromArkboardJson(
     throw const FormatException('Root of .arkboard.json must be a JSON object.');
   }
 
-  final schemaVersion = (decoded['schema_version'] as num?)?.toInt();
+  final rawSchemaVersion = decoded['schema_version'];
+  final int? schemaVersion;
+  if (rawSchemaVersion is int) {
+    schemaVersion = rawSchemaVersion;
+  } else if (rawSchemaVersion is num &&
+      rawSchemaVersion.isFinite &&
+      rawSchemaVersion == rawSchemaVersion.truncateToDouble()) {
+    schemaVersion = rawSchemaVersion.toInt();
+  } else {
+    schemaVersion = null;
+  }
   if (schemaVersion != arkboardSchemaVersion) {
     throw FormatException(
-      'Unsupported .arkboard.json schema_version: $schemaVersion '
+      'Unsupported .arkboard.json schema_version: $rawSchemaVersion '
       '(expected $arkboardSchemaVersion).',
     );
   }
+
+  _expectOptionalString(decoded, 'format', 'root');
+  _expectOptionalTimestamp(decoded, 'exported_at', 'root');
 
   final boardMap = decoded['board'];
   if (boardMap is! Map<String, Object?>) {
     throw const FormatException('Missing required "board" object.');
   }
+  _validateBoardJson(boardMap);
 
   final ts = now ?? DateTime.now();
   final newBoardId = generateEvidenceId('eb');
@@ -216,121 +230,113 @@ EvidenceBoardSnapshot importBoardFromArkboardJson(
 
   final clusterIdMap = <String, String>{};
   final clusters = <EvidenceCluster>[];
-  final rawClusters = decoded['clusters'];
-  if (rawClusters is List<Object?>) {
-    for (var i = 0; i < rawClusters.length; i++) {
-      final item = rawClusters[i];
-      if (item is! Map<String, Object?>) continue;
-      final parsed = EvidenceCluster.fromJson(
-        item,
+  final rawClusters = _expectOptionalObjectList(decoded, 'clusters');
+  for (var i = 0; i < rawClusters.length; i++) {
+    final item = rawClusters[i];
+    _validateClusterJson(item, 'clusters[$i]');
+    final parsed = EvidenceCluster.fromJson(
+      item,
+      boardId: newBoardId,
+      now: ts,
+    );
+    final freshId = generateEvidenceId('ec');
+    clusterIdMap[parsed.id] = freshId;
+    clusters.add(
+      parsed.copyWith(
+        id: freshId,
         boardId: newBoardId,
-        now: ts,
-      );
-      final freshId = generateEvidenceId('ec');
-      clusterIdMap[parsed.id] = freshId;
-      clusters.add(
-        parsed.copyWith(
-          id: freshId,
-          boardId: newBoardId,
-          sortOrder: i,
-          updatedAt: ts,
-        ),
-      );
-    }
+        sortOrder: i,
+        updatedAt: ts,
+      ),
+    );
   }
 
   final nodeIdMap = <String, String>{};
   final nodes = <EvidenceNode>[];
-  final rawNodes = decoded['nodes'];
-  if (rawNodes is List<Object?>) {
-    for (var i = 0; i < rawNodes.length; i++) {
-      final item = rawNodes[i];
-      if (item is! Map<String, Object?>) continue;
-      final parsed = EvidenceNode.fromJson(
-        item,
+  final rawNodes = _expectOptionalObjectList(decoded, 'nodes');
+  for (var i = 0; i < rawNodes.length; i++) {
+    final item = rawNodes[i];
+    _validateNodeJson(item, 'nodes[$i]');
+    final parsed = EvidenceNode.fromJson(
+      item,
+      boardId: newBoardId,
+      now: ts,
+    );
+    final freshId = generateEvidenceId('en');
+    nodeIdMap[parsed.id] = freshId;
+    final remappedCluster =
+        parsed.clusterId == null ? null : clusterIdMap[parsed.clusterId!];
+    final sanitized = _sanitizeNodeForShare(
+      parsed.copyWith(
+        id: freshId,
         boardId: newBoardId,
-        now: ts,
-      );
-      final freshId = generateEvidenceId('en');
-      nodeIdMap[parsed.id] = freshId;
-      final remappedCluster =
-          parsed.clusterId == null ? null : clusterIdMap[parsed.clusterId!];
-      final sanitized = _sanitizeNodeForShare(
-        parsed.copyWith(
-          id: freshId,
-          boardId: newBoardId,
-          clusterId: remappedCluster,
-          sortOrder: i,
-          updatedAt: ts,
-        ),
-      );
-      nodes.add(sanitized);
-    }
+        clusterId: remappedCluster,
+        sortOrder: i,
+        updatedAt: ts,
+      ),
+    );
+    nodes.add(sanitized);
   }
 
   final edgeIdMap = <String, String>{};
   final edges = <EvidenceEdge>[];
-  final rawEdges = decoded['edges'];
-  if (rawEdges is List<Object?>) {
-    for (var i = 0; i < rawEdges.length; i++) {
-      final item = rawEdges[i];
-      if (item is! Map<String, Object?>) continue;
-      final parsed = EvidenceEdge.fromJson(
-        item,
+  final rawEdges = _expectOptionalObjectList(decoded, 'edges');
+  for (var i = 0; i < rawEdges.length; i++) {
+    final item = rawEdges[i];
+    _validateEdgeJson(item, 'edges[$i]');
+    final parsed = EvidenceEdge.fromJson(
+      item,
+      boardId: newBoardId,
+      now: ts,
+    );
+    final fromId = nodeIdMap[parsed.fromNodeId];
+    final toId = nodeIdMap[parsed.toNodeId];
+    if (fromId == null || toId == null) continue;
+    final freshId = generateEvidenceId('ee');
+    edgeIdMap[parsed.id] = freshId;
+    edges.add(
+      parsed.copyWith(
+        id: freshId,
         boardId: newBoardId,
-        now: ts,
-      );
-      final fromId = nodeIdMap[parsed.fromNodeId];
-      final toId = nodeIdMap[parsed.toNodeId];
-      if (fromId == null || toId == null) continue;
-      final freshId = generateEvidenceId('ee');
-      edgeIdMap[parsed.id] = freshId;
-      edges.add(
-        parsed.copyWith(
-          id: freshId,
-          boardId: newBoardId,
-          fromNodeId: fromId,
-          toNodeId: toId,
-          sortOrder: i,
-          createdAt: ts,
-        ),
-      );
-    }
+        fromNodeId: fromId,
+        toNodeId: toId,
+        sortOrder: i,
+        createdAt: ts,
+      ),
+    );
   }
 
   final steps = <EvidenceStep>[];
-  final rawSteps = decoded['steps'];
-  if (rawSteps is List<Object?>) {
-    for (var i = 0; i < rawSteps.length; i++) {
-      final item = rawSteps[i];
-      if (item is! Map<String, Object?>) continue;
-      final parsed = EvidenceStep.fromJson(item, boardId: newBoardId);
-      final mappedNodes = [
-        for (final id in parsed.targetNodeIds)
-          if (nodeIdMap.containsKey(id)) nodeIdMap[id]!,
-      ];
-      final mappedEdges = [
-        for (final id in parsed.targetEdgeIds)
-          if (edgeIdMap.containsKey(id)) edgeIdMap[id]!,
-      ];
-      final mappedFrom = parsed.transformFromId == null
-          ? null
-          : nodeIdMap[parsed.transformFromId!];
-      final mappedTo = parsed.transformToId == null
-          ? null
-          : nodeIdMap[parsed.transformToId!];
-      steps.add(
-        parsed.copyWith(
-          id: generateEvidenceId('es'),
-          boardId: newBoardId,
-          stepIndex: i,
-          targetNodeIds: mappedNodes,
-          targetEdgeIds: mappedEdges,
-          transformFromId: mappedFrom,
-          transformToId: mappedTo,
-        ),
-      );
-    }
+  final rawSteps = _expectOptionalObjectList(decoded, 'steps');
+  for (var i = 0; i < rawSteps.length; i++) {
+    final item = rawSteps[i];
+    _validateStepJson(item, 'steps[$i]');
+    final parsed = EvidenceStep.fromJson(item, boardId: newBoardId);
+    final mappedNodes = [
+      for (final id in parsed.targetNodeIds)
+        if (nodeIdMap.containsKey(id)) nodeIdMap[id]!,
+    ];
+    final mappedEdges = [
+      for (final id in parsed.targetEdgeIds)
+        if (edgeIdMap.containsKey(id)) edgeIdMap[id]!,
+    ];
+    final mappedFrom = parsed.transformFromId == null
+        ? null
+        : nodeIdMap[parsed.transformFromId!];
+    final mappedTo = parsed.transformToId == null
+        ? null
+        : nodeIdMap[parsed.transformToId!];
+    steps.add(
+      parsed.copyWith(
+        id: generateEvidenceId('es'),
+        boardId: newBoardId,
+        stepIndex: i,
+        targetNodeIds: mappedNodes,
+        targetEdgeIds: mappedEdges,
+        transformFromId: mappedFrom,
+        transformToId: mappedTo,
+      ),
+    );
   }
 
   return EvidenceBoardSnapshot(
@@ -340,6 +346,184 @@ EvidenceBoardSnapshot importBoardFromArkboardJson(
     edges: edges,
     steps: steps,
   );
+}
+
+const int _maxEpochMs = 8640000000000000;
+
+List<Map<String, Object?>> _expectOptionalObjectList(
+  Map<String, Object?> root,
+  String field,
+) {
+  final raw = root[field];
+  if (raw == null) return const [];
+  if (raw is! List<Object?>) {
+    throw FormatException('Field "$field" must be a JSON array.');
+  }
+  final result = <Map<String, Object?>>[];
+  for (var i = 0; i < raw.length; i++) {
+    final item = raw[i];
+    if (item is! Map<String, Object?>) {
+      throw FormatException('Item at "$field[$i]" must be a JSON object.');
+    }
+    result.add(item);
+  }
+  return result;
+}
+
+void _expectOptionalString(
+  Map<String, Object?> map,
+  String key,
+  String context,
+) {
+  final value = map[key];
+  if (value != null && value is! String) {
+    throw FormatException('Field "$context.$key" must be a string.');
+  }
+}
+
+void _expectOptionalNum(
+  Map<String, Object?> map,
+  String key,
+  String context,
+) {
+  final value = map[key];
+  if (value == null) return;
+  if (value is! num || !value.isFinite) {
+    throw FormatException('Field "$context.$key" must be a finite number.');
+  }
+}
+
+void _expectOptionalBoolFlag(
+  Map<String, Object?> map,
+  String key,
+  String context,
+) {
+  final value = map[key];
+  if (value == null) return;
+  if (value is! bool && value != 0 && value != 1) {
+    throw FormatException('Field "$context.$key" must be a boolean.');
+  }
+}
+
+void _expectOptionalTimestamp(
+  Map<String, Object?> map,
+  String key,
+  String context,
+) {
+  final value = map[key];
+  if (value == null) return;
+  if (value is num) {
+    if (!value.isFinite || value < -_maxEpochMs || value > _maxEpochMs) {
+      throw FormatException('Field "$context.$key" has an out-of-range timestamp.');
+    }
+    return;
+  }
+  if (value is String) return;
+  throw FormatException('Field "$context.$key" must be a timestamp string or epoch ms.');
+}
+
+void _expectOptionalStringList(
+  Map<String, Object?> map,
+  String key,
+  String context,
+) {
+  final value = map[key];
+  if (value == null) return;
+  if (value is! List<Object?>) {
+    throw FormatException('Field "$context.$key" must be a JSON array of strings.');
+  }
+  for (var i = 0; i < value.length; i++) {
+    if (value[i] is! String) {
+      throw FormatException('Item at "$context.$key[$i]" must be a string.');
+    }
+  }
+}
+
+void _validateBoardJson(Map<String, Object?> map) {
+  for (final key in const ['id', 'title', 'subtitle', 'game_scope', 'auto_flow']) {
+    _expectOptionalString(map, key, 'board');
+  }
+  _expectOptionalTimestamp(map, 'created_at', 'board');
+  _expectOptionalTimestamp(map, 'updated_at', 'board');
+}
+
+void _validateClusterJson(Map<String, Object?> map, String context) {
+  for (final key in const ['id', 'title', 'subtitle']) {
+    _expectOptionalString(map, key, context);
+  }
+  for (final key in const ['pattern_index', 'hex_q', 'hex_r', 'sort_order']) {
+    _expectOptionalNum(map, key, context);
+  }
+  _expectOptionalBoolFlag(map, 'is_collapsed', context);
+}
+
+void _validateNodeJson(Map<String, Object?> map, String context) {
+  for (final key in const [
+    'id',
+    'cluster_id',
+    'kind',
+    'title',
+    'subtitle',
+    'body',
+    'ref',
+    'snippet',
+    'speaker',
+    'portrait_id',
+    'art_id',
+    'art_category',
+    'timeline_event_id',
+    'verdict',
+  ]) {
+    _expectOptionalString(map, key, context);
+  }
+  for (final key in const [
+    'line_start',
+    'line_end',
+    'year_from',
+    'year_to',
+    'hex_q',
+    'hex_r',
+    'required_clues',
+    'sort_order',
+  ]) {
+    _expectOptionalNum(map, key, context);
+  }
+  _expectOptionalBoolFlag(map, 'is_parallel', context);
+  _expectOptionalBoolFlag(map, 'is_placed', context);
+  _expectOptionalTimestamp(map, 'created_at', context);
+  _expectOptionalTimestamp(map, 'updated_at', context);
+}
+
+void _validateEdgeJson(Map<String, Object?> map, String context) {
+  for (final key in const ['id', 'from_node_id', 'to_node_id', 'kind', 'label']) {
+    _expectOptionalString(map, key, context);
+  }
+  _expectOptionalBoolFlag(map, 'is_grounded', context);
+  _expectOptionalNum(map, 'sort_order', context);
+}
+
+void _validateStepJson(Map<String, Object?> map, String context) {
+  for (final key in const [
+    'id',
+    'action',
+    'caption',
+    'transform_from_id',
+    'transform_to_id',
+  ]) {
+    _expectOptionalString(map, key, context);
+  }
+  for (final key in const [
+    'step_index',
+    'duration_ms',
+    'camera_target_q',
+    'camera_target_r',
+    'camera_scale',
+    'lag_ms',
+  ]) {
+    _expectOptionalNum(map, key, context);
+  }
+  _expectOptionalStringList(map, 'target_node_ids', context);
+  _expectOptionalStringList(map, 'target_edge_ids', context);
 }
 
 EvidenceNode _sanitizeNodeForShare(EvidenceNode node) {

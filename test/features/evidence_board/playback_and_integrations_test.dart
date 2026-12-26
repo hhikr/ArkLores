@@ -17,6 +17,7 @@ import 'package:arklores/features/evidence_board/evidence_painters.dart';
 import 'package:arklores/features/evidence_board/evidence_router.dart';
 import 'package:arklores/features/evidence_board/playback/playback_controls.dart';
 import 'package:arklores/features/evidence_board/playback/playback_engine.dart';
+import 'package:arklores/features/library/hex_graph/hex_geometry.dart';
 import 'package:arklores/features/library/hex_graph/hex_graph_viewport.dart';
 import 'package:arklores/features/library/material_pages.dart';
 import 'package:arklores/shared/l10n/l10n.dart';
@@ -476,6 +477,99 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('playback-exit-btn')));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('dock-play-btn')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Left 30% Prev navigates even over revealed node and Center Pause-to-Source uses overlay coordinates',
+      (tester) async {
+        tester.view.physicalSize = const Size(960, 720);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final store = MemoryUserStore();
+        final snap = _buildPlaybackBoard(boardId: 'eb_zone_regression');
+        await store.saveEvidenceBoardSnapshot(snap);
+        final camera = HexGraphCameraController();
+        addTearDown(camera.dispose);
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            disableAnimations: true,
+            home: EvidenceBoardPage(
+              boardId: snap.board.id,
+              cameraController: camera,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Enter Manual playback mode.
+        await tester.tap(find.byKey(const ValueKey('dock-play-btn')));
+        await tester.pumpAndSettle();
+
+        final overlayFinder = find.byType(EvidencePlaybackOverlay);
+        final overlayState = tester.state<EvidencePlaybackOverlayState>(
+          overlayFinder,
+        );
+        final overlayTopLeft = tester.getTopLeft(overlayFinder);
+        final metrics = EvidenceWorldMetrics.fromSnapshot(snap);
+
+        // Advance from step 0 to step 1 so node n1 is previously revealed.
+        await tester.tap(find.byKey(const ValueKey('playback-zone-next')));
+        await tester.pumpAndSettle();
+        expect(overlayState.engine.currentStepIndex, 1);
+
+        // Position camera so previously revealed node n1 sits directly under
+        // the center of the Left 30% Prev zone.
+        final prevZoneCenter = tester.getCenter(
+          find.byKey(const ValueKey('playback-zone-prev')),
+        );
+        final prevOverlayLocal = prevZoneCenter - overlayTopLeft;
+        final n1World = metrics.centerOf(
+          HexCoord(snap.nodes.first.hexQ, snap.nodes.first.hexR),
+        );
+        camera.setTransform(
+          translation: prevOverlayLocal - n1World,
+          scale: 1.0,
+        );
+        await tester.pump();
+        expect(camera.worldToScreen(n1World), prevOverlayLocal);
+
+        // Tapping Left 30% Prev directly over n1 must step back to step 0
+        // (never hijacked by Pause-to-Source card).
+        await tester.tapAt(prevZoneCenter);
+        await tester.pumpAndSettle();
+        expect(overlayState.engine.currentStepIndex, 0);
+        expect(
+          find.byKey(const ValueKey('pause-inspect-anchored-card')),
+          findsNothing,
+        );
+
+        // Now place active visible node n1 squarely inside the Center 40% zone.
+        final centerZoneRect = tester.getRect(
+          find.byKey(const ValueKey('playback-zone-center')),
+        );
+        final centerTapGlobal = centerZoneRect.center;
+        final centerOverlayLocal = centerTapGlobal - overlayTopLeft;
+        camera.setTransform(
+          translation: centerOverlayLocal - n1World,
+          scale: 1.0,
+        );
+        await tester.pump();
+        expect(camera.worldToScreen(n1World), centerOverlayLocal);
+
+        // Tapping n1 in the Center 40% zone while paused in Manual mode must
+        // map globalPosition -> overlay-local coordinates accurately and open
+        // the Pause-to-Source inspection card for n1.
+        await tester.tapAt(centerTapGlobal);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('pause-inspect-anchored-card')),
+          findsOneWidget,
+        );
+        expect(find.text(snap.nodes.first.title), findsWidgets);
       },
     );
   });

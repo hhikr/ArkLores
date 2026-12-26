@@ -331,18 +331,26 @@ class EvidencePlaybackOverlayState
     int zone,
   ) {
     // Pause-to-Source: while paused, tapping directly on a visible node card
-    // inspects it with `showAnchoredCard` instead of advancing steps.
-    if (!_engine.isPlaying && _engine.mode != EvidencePlaybackMode.clean) {
-      final hit = _hitTestVisibleNode(details.localPosition);
+    // inside the center 40% zone inspects it with `showAnchoredCard`. Keep the
+    // left 30% Prev (`zone == 0`) and right 30% Next (`zone == 2`) zones
+    // dedicated to step navigation so visible cards never hijack Prev/Next.
+    if (zone == 1 &&
+        !_engine.isPlaying &&
+        _engine.mode != EvidencePlaybackMode.clean) {
+      final box = context.findRenderObject();
+      final overlayLocal = box is RenderBox
+          ? box.globalToLocal(details.globalPosition)
+          : details.localPosition;
+      final hit = _hitTestVisibleNode(overlayLocal);
       if (hit != null) {
-        final box = context.findRenderObject();
-        final globalPos = box is RenderBox
-            ? box.localToGlobal(details.localPosition)
-            : details.globalPosition;
         _openPauseInspectCard(
           context,
           hit,
-          anchorRect: Rect.fromCenter(center: globalPos, width: 32, height: 32),
+          anchorRect: Rect.fromCenter(
+            center: details.globalPosition,
+            width: 32,
+            height: 32,
+          ),
         );
         return;
       }

@@ -267,5 +267,65 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test(
+      'importBoardFromArkboardJson throws FormatException on non-numeric schema_version and malformed field types',
+      () {
+        const badPayloads = <String>[
+          // Non-numeric / non-integer schema_version (previously crashed with _TypeError)
+          '{"schema_version": "1", "board": {}}',
+          '{"schema_version": true, "board": {}}',
+          '{"schema_version": {}, "board": {}}',
+          '{"schema_version": [1], "board": {}}',
+          '{"schema_version": 1.5, "board": {}}',
+          '{"schema_version": null, "board": {}}',
+          // Malformed root metadata & collection containers
+          '{"schema_version": 1, "format": 123, "board": {}}',
+          '{"schema_version": 1, "exported_at": {}, "board": {}}',
+          '{"schema_version": 1, "board": {}, "clusters": "bad"}',
+          '{"schema_version": 1, "board": {}, "nodes": {}}',
+          '{"schema_version": 1, "board": {}, "edges": 42}',
+          '{"schema_version": 1, "board": {}, "steps": true}',
+          '{"schema_version": 1, "board": {}, "clusters": [123]}',
+          '{"schema_version": 1, "board": {}, "nodes": ["bad"]}',
+          '{"schema_version": 1, "board": {}, "edges": [null]}',
+          '{"schema_version": 1, "board": {}, "steps": [true]}',
+          // Malformed board fields
+          '{"schema_version": 1, "board": {"title": 123}}',
+          '{"schema_version": 1, "board": {"auto_flow": ["topo"]}}',
+          '{"schema_version": 1, "board": {"created_at": []}}',
+          '{"schema_version": 1, "board": {"created_at": 99999999999999999}}',
+          // Malformed cluster fields
+          '{"schema_version": 1, "board": {}, "clusters": [{"title": 42}]}',
+          '{"schema_version": 1, "board": {}, "clusters": [{"hex_q": "0"}]}',
+          '{"schema_version": 1, "board": {}, "clusters": [{"is_collapsed": "yes"}]}',
+          // Malformed node fields
+          '{"schema_version": 1, "board": {}, "nodes": [{"title": 99}]}',
+          '{"schema_version": 1, "board": {}, "nodes": [{"hex_q": "zero"}]}',
+          '{"schema_version": 1, "board": {}, "nodes": [{"line_start": true}]}',
+          '{"schema_version": 1, "board": {}, "nodes": [{"is_parallel": "true"}]}',
+          '{"schema_version": 1, "board": {}, "nodes": [{"created_at": {}}]}',
+          // Malformed edge fields
+          '{"schema_version": 1, "board": {}, "edges": [{"from_node_id": 1}]}',
+          '{"schema_version": 1, "board": {}, "edges": [{"is_grounded": "yes"}]}',
+          '{"schema_version": 1, "board": {}, "edges": [{"sort_order": "0"}]}',
+          // Malformed step fields
+          '{"schema_version": 1, "board": {}, "steps": [{"action": 5}]}',
+          '{"schema_version": 1, "board": {}, "steps": [{"step_index": "0"}]}',
+          '{"schema_version": 1, "board": {}, "steps": [{"camera_scale": "1.0"}]}',
+          '{"schema_version": 1, "board": {}, "steps": [{"target_node_ids": "n1"}]}',
+          '{"schema_version": 1, "board": {}, "steps": [{"target_node_ids": [123]}]}',
+          '{"schema_version": 1, "board": {}, "steps": [{"target_edge_ids": {"a": 1}}]}',
+        ];
+
+        for (final payload in badPayloads) {
+          expect(
+            () => importBoardFromArkboardJson(payload),
+            throwsA(isA<FormatException>()),
+            reason: 'Expected FormatException for payload: $payload',
+          );
+        }
+      },
+    );
   });
 }
