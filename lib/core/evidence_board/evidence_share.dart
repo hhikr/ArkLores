@@ -439,6 +439,24 @@ void _expectOptionalStringList(
   }
 }
 
+const int _maxArkboardHexCoord = 10000;
+
+void _expectOptionalHexCoord(
+  Map<String, Object?> map,
+  String key,
+  String context,
+) {
+  _expectOptionalNum(map, key, context);
+  final value = map[key];
+  if (value is num &&
+      (value < -_maxArkboardHexCoord || value > _maxArkboardHexCoord)) {
+    throw FormatException(
+      'Field "$context.$key" is out of allowed hex range '
+      '[-$_maxArkboardHexCoord, $_maxArkboardHexCoord].',
+    );
+  }
+}
+
 void _validateBoardJson(Map<String, Object?> map) {
   for (final key in const ['id', 'title', 'subtitle', 'game_scope', 'auto_flow']) {
     _expectOptionalString(map, key, 'board');
@@ -451,8 +469,11 @@ void _validateClusterJson(Map<String, Object?> map, String context) {
   for (final key in const ['id', 'title', 'subtitle']) {
     _expectOptionalString(map, key, context);
   }
-  for (final key in const ['pattern_index', 'hex_q', 'hex_r', 'sort_order']) {
+  for (final key in const ['pattern_index', 'sort_order']) {
     _expectOptionalNum(map, key, context);
+  }
+  for (final key in const ['hex_q', 'hex_r']) {
+    _expectOptionalHexCoord(map, key, context);
   }
   _expectOptionalBoolFlag(map, 'is_collapsed', context);
 }
@@ -481,12 +502,13 @@ void _validateNodeJson(Map<String, Object?> map, String context) {
     'line_end',
     'year_from',
     'year_to',
-    'hex_q',
-    'hex_r',
     'required_clues',
     'sort_order',
   ]) {
     _expectOptionalNum(map, key, context);
+  }
+  for (final key in const ['hex_q', 'hex_r']) {
+    _expectOptionalHexCoord(map, key, context);
   }
   _expectOptionalBoolFlag(map, 'is_parallel', context);
   _expectOptionalBoolFlag(map, 'is_placed', context);
@@ -515,12 +537,13 @@ void _validateStepJson(Map<String, Object?> map, String context) {
   for (final key in const [
     'step_index',
     'duration_ms',
-    'camera_target_q',
-    'camera_target_r',
     'camera_scale',
     'lag_ms',
   ]) {
     _expectOptionalNum(map, key, context);
+  }
+  for (final key in const ['camera_target_q', 'camera_target_r']) {
+    _expectOptionalHexCoord(map, key, context);
   }
   _expectOptionalStringList(map, 'target_node_ids', context);
   _expectOptionalStringList(map, 'target_edge_ids', context);

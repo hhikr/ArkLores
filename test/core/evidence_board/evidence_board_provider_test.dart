@@ -234,4 +234,202 @@ void main() {
     final persisted = await memoryStore.loadEvidenceBoard(boardId);
     expect(persisted!.board.title, '步骤 5');
   });
+
+  test(
+    'boardNodesByRefProvider invalidates on node add, edit, delete, undo, and redo',
+    () async {
+      const refKey = 'story:obt/main/level_07.txt';
+      final hub = container.read(evidenceBoardsProvider.notifier);
+      final boardSnap = await hub.createBoard(title: '双向引用测试板');
+      final boardId = boardSnap.board.id;
+
+      final boardSub = container.listen(
+        evidenceBoardControllerProvider(boardId),
+        (_, __) {},
+      );
+      final refSub = container.listen(
+        boardNodesByRefProvider(refKey),
+        (_, __) {},
+      );
+      addTearDown(boardSub.close);
+      addTearDown(refSub.close);
+
+      await container.read(evidenceBoardControllerProvider(boardId).future);
+      expect(await container.read(boardNodesByRefProvider(refKey).future), isEmpty);
+
+      final ctrl = container.read(
+        evidenceBoardControllerProvider(boardId).notifier,
+      );
+      final added = await ctrl.addNode(
+        EvidenceNode(
+          id: 'n_ref',
+          boardId: boardId,
+          kind: EvidenceNodeKind.quote,
+          title: '初始引用',
+          ref: refKey,
+          lineStart: 12,
+          hexQ: 0,
+          hexR: 0,
+          createdAt: DateTime(2026, 12, 26),
+        ),
+      );
+      var refs = await container.read(boardNodesByRefProvider(refKey).future);
+      expect(refs, hasLength(1));
+      expect(refs.single.node.title, '初始引用');
+
+      await ctrl.updateNode(added!.copyWith(title: '更新后的引用'));
+      refs = await container.read(boardNodesByRefProvider(refKey).future);
+      expect(refs, hasLength(1));
+      expect(refs.single.node.title, '更新后的引用');
+
+      await ctrl.deleteNode(added.id);
+      refs = await container.read(boardNodesByRefProvider(refKey).future);
+      expect(refs, isEmpty);
+
+      expect(await ctrl.undo(), isTrue);
+      refs = await container.read(boardNodesByRefProvider(refKey).future);
+      expect(refs, hasLength(1));
+      expect(refs.single.node.title, '更新后的引用');
+
+      expect(await ctrl.redo(), isTrue);
+      refs = await container.read(boardNodesByRefProvider(refKey).future);
+      expect(refs, isEmpty);
+    },
+  );
+
+  test(
+    'flipEdgeDirection recomputes isGrounded and deleteNodes prunes custom step refs',
+    () async {
+      final hub = container.read(evidenceBoardsProvider.notifier);
+      final boardSnap = await hub.createBoard(title: '边与分镜一致性测试');
+      final boardId = boardSnap.board.id;
+
+      final sub = container.listen(
+        evidenceBoardControllerProvider(boardId),
+        (_, __) {},
+      );
+      addTearDown(sub.close);
+      await container.read(evidenceBoardControllerProvider(boardId).future);
+      final ctrl = container.read(
+        evidenceBoardControllerProvider(boardId).notifier,
+      );
+
+      final sourced = await ctrl.addNode(
+        EvidenceNode(
+          id: 'n_src',
+          boardId: boardId,
+          kind: EvidenceNodeKind.quote,
+          title: '有出处引文',
+          ref: 'story:obt/main/level_01.txt',
+          hexQ: 0,
+          hexR: 0,
+          createdAt: DateTime(2026, 12, 26),
+        ),
+      );
+      final unsourced = await ctrl.addNode(
+        EvidenceNode(
+          id: 'n_hyp',
+          boardId: boardId,
+          kind: EvidenceNodeKind.hypothesis,
+          title: '无出处假说',
+          hexQ: 2,
+          hexR: 0,
+          createdAt: DateTime(2026, 12, 26),
+        ),
+      );
+
+      final supportEdge = await ctrl.addEdge(
+        fromNodeId: sourced!.id,
+        toNodeId: unsourced!.id,
+        kind: EvidenceEdgeKind.supports,
+      );
+      expect(supportEdge!.isGrounded, isTrue);
+
+      // Flipping from sourced->unsourced to unsourced->sourced clears isGrounded.
+      await ctrl.flipEdgeDirection(supportEdge.id);
+      var liveEdge = container
+          .read(evidenceBoardControllerProvider(boardId))
+          .requireValue
+          .snapshot
+          .edgeById(supportEdge.id)!;
+      expect(liveEdge.fromNodeId, unsourced.id);
+      expect(liveEdge.isGrounded, isFalse);
+      expect(liveEdge.effectiveGrounded(unsourced), isFalse);
+
+      // Flipping back to sourced->unsourced restores isGrounded.
+      await ctrl.flipEdgeDirection(supportEdge.id);
+      liveEdge = container
+          .read(evidenceBoardControllerProvider(boardId))
+          .requireValue
+          .snapshot
+          .edgeById(supportEdge.id)!;
+      expect(liveEdge.fromNodeId, sourced.id);
+      expect(liveEdge.isGrounded, isTrue);
+
+      // Hypothesis edges remain ungrounded even when originating from a sourced node.
+      final hypEdge = await ctrl.addEdge(
+        fromNodeId: unsourced.id,
+        toNodeId: sourced.id,
+        kind: EvidenceEdgeKind.hypothesis,
+      );
+      await ctrl.flipEdgeDirection(hypEdge!.id);
+      final flippedHyp = container
+          .read(evidenceBoardControllerProvider(boardId))
+          .requireValue
+          .snapshot
+          .edgeById(hypEdge.id)!;
+      expect(flippedHyp.fromNodeId, sourced.id);
+      expect(flippedHyp.isGrounded, isFalse);
+
+      // Custom steps referencing deleted nodes are pruned and reindexed cleanly.
+      await ctrl.saveCustomSteps([
+        EvidenceStep(
+          id: 's_only_src',
+          boardId: boardId,
+          stepIndex: 0,
+          action: EvidenceStepAction.reveal,
+          targetNodeIds: [sourced.id],
+          targetEdgeIds: [supportEdge.id],
+          transformFromId: sourced.id,
+          transformToId: sourced.id,
+          caption: '单节点步骤',
+        ),
+        EvidenceStep(
+          id: 's_both',
+          boardId: boardId,
+          stepIndex: 1,
+          action: EvidenceStepAction.reveal,
+          targetNodeIds: [sourced.id, unsourced.id],
+          targetEdgeIds: [supportEdge.id],
+          transformFromId: sourced.id,
+          transformToId: unsourced.id,
+          caption: '双节点步骤',
+        ),
+        EvidenceStep(
+          id: 's_overview',
+          boardId: boardId,
+          stepIndex: 2,
+          action: EvidenceStepAction.overview,
+          targetNodeIds: [sourced.id, unsourced.id],
+          caption: '全景复盘',
+        ),
+      ]);
+
+      await ctrl.deleteNodes({sourced.id});
+      final afterDelete = container
+          .read(evidenceBoardControllerProvider(boardId))
+          .requireValue
+          .snapshot;
+      expect(afterDelete.steps, hasLength(2));
+      expect(afterDelete.steps[0].id, 's_both');
+      expect(afterDelete.steps[0].stepIndex, 0);
+      expect(afterDelete.steps[0].targetNodeIds, [unsourced.id]);
+      expect(afterDelete.steps[0].targetEdgeIds, isEmpty);
+      expect(afterDelete.steps[0].transformFromId, isNull);
+      expect(afterDelete.steps[0].transformToId, unsourced.id);
+      expect(afterDelete.steps[1].id, 's_overview');
+      expect(afterDelete.steps[1].stepIndex, 1);
+      expect(afterDelete.steps[1].targetNodeIds, [unsourced.id]);
+    },
+  );
 }

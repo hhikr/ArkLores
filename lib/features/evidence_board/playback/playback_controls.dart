@@ -154,8 +154,8 @@ class EvidencePlaybackOverlayState
         animateCamera: true,
         playPrimitive: true,
       );
-      if (widget.initialMode == EvidencePlaybackMode.auto) {
-        _engine.setMode(EvidencePlaybackMode.auto);
+      if (widget.initialMode != EvidencePlaybackMode.manual) {
+        _engine.resume();
       }
       widget.onVisualStateChanged(_engine.visualState);
     });
@@ -798,6 +798,10 @@ class EvidencePlaybackOverlayState
               unawaited(ctrl.resetStepsToAutoFlow(strategy: strategy));
             },
             onSaveCustomSteps: (custom) {
+              _engine.updateSource(
+                board: widget.boardState.snapshot.copyWith(steps: custom),
+                steps: custom,
+              );
               unawaited(ctrl.saveCustomSteps(custom));
             },
             onResetAutoFlow: () {

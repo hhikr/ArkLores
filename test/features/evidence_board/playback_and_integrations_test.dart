@@ -2,6 +2,7 @@ import 'package:arklores/core/agent/chat_message.dart';
 import 'package:arklores/core/agent/story_answer.dart';
 import 'package:arklores/core/evidence_board/evidence_auto_flow.dart';
 import 'package:arklores/core/evidence_board/evidence_board_models.dart';
+import 'package:arklores/core/evidence_board/evidence_board_provider.dart';
 import 'package:arklores/core/evidence_board/evidence_share.dart';
 import 'package:arklores/core/gamedata/terra_timeline.dart';
 import 'package:arklores/core/llm/llm_client.dart';
@@ -13,6 +14,7 @@ import 'package:arklores/features/ai/quote_selection.dart';
 import 'package:arklores/features/ai/widgets/chat_bubble.dart';
 import 'package:arklores/features/evidence_board/evidence_board_page.dart';
 import 'package:arklores/features/evidence_board/evidence_boards_page.dart';
+import 'package:arklores/features/evidence_board/evidence_editors.dart';
 import 'package:arklores/features/evidence_board/evidence_painters.dart';
 import 'package:arklores/features/evidence_board/evidence_router.dart';
 import 'package:arklores/features/evidence_board/playback/playback_controls.dart';
@@ -35,6 +37,9 @@ class _IdleMaterialLibrary extends MaterialLibraryController {
   _IdleMaterialLibrary(super.ref) : super(load: false) {
     state = const MaterialLibraryState();
   }
+
+  @override
+  Future<void> saveNote(note) async {}
 }
 
 Widget _wrapTestApp({
@@ -971,6 +976,409 @@ void main() {
         expect(find.text('大纲'), findsOneWidget);
         expect(find.text('年表'), findsOneWidget);
         expect(find.text('推演播放'), findsOneWidget);
+      },
+    );
+  });
+
+  group('Final Fix Pass Regressions', () {
+    test(
+      'computeStepCameraFrame frames Overview pull-back and live bounding boxes for compileAutoFlowSteps output',
+      () {
+        final now = DateTime(2026, 12, 26, 12);
+        const boardId = 'eb_spread_cam';
+        final nodes = [
+          EvidenceNode(
+            id: 's_a',
+            boardId: boardId,
+            kind: EvidenceNodeKind.quote,
+            title: '左端证据',
+            ref: 'story:obt/main/a.txt',
+            hexQ: 0,
+            hexR: 0,
+            createdAt: now,
+          ),
+          EvidenceNode(
+            id: 's_b',
+            boardId: boardId,
+            kind: EvidenceNodeKind.quote,
+            title: '右端证据',
+            ref: 'story:obt/main/b.txt',
+            hexQ: 6,
+            hexR: 0,
+            createdAt: now.add(const Duration(seconds: 1)),
+          ),
+          EvidenceNode(
+            id: 's_c',
+            boardId: boardId,
+            kind: EvidenceNodeKind.conclusion,
+            title: '底部结论',
+            hexQ: 3,
+            hexR: 6,
+            verdict: EvidenceVerdict.verified,
+            createdAt: now.add(const Duration(seconds: 2)),
+          ),
+        ];
+        final edges = [
+          EvidenceEdge(
+            id: 'e_ac',
+            boardId: boardId,
+            fromNodeId: 's_a',
+            toNodeId: 's_c',
+            kind: EvidenceEdgeKind.supports,
+            isGrounded: true,
+            createdAt: now,
+          ),
+          EvidenceEdge(
+            id: 'e_bc',
+            boardId: boardId,
+            fromNodeId: 's_b',
+            toNodeId: 's_c',
+            kind: EvidenceEdgeKind.supports,
+            isGrounded: true,
+            createdAt: now,
+          ),
+        ];
+        final spread = EvidenceBoardSnapshot(
+          board: EvidenceBoard(
+            id: boardId,
+            title: '大跨度证据板',
+            createdAt: now,
+            updatedAt: now,
+          ),
+          nodes: nodes,
+          edges: edges,
+        );
+
+        final steps = compileAutoFlowSteps(spread);
+        final metrics = EvidenceWorldMetrics.fromSnapshot(spread);
+        const viewport = Size(800, 600);
+
+        // First batch contains both root nodes [s_a, s_b] with non-null cameraTargetQ/R.
+        final batchStep = steps.first;
+        expect(batchStep.targetNodeIds, containsAll(['s_a', 's_b']));
+        expect(batchStep.cameraTargetQ, isNotNull);
+        expect(batchStep.cameraScale, isNull);
+
+        // Final step is Overview with non-null cameraTargetQ/R and null cameraScale.
+        final overviewStep = steps.last;
+        expect(overviewStep.action, EvidenceStepAction.overview);
+        expect(overviewStep.cameraTargetQ, isNotNull);
+        expect(overviewStep.cameraScale, isNull);
+
+        final overviewFrame = computeStepCameraFrame(
+          step: overviewStep,
+          board: spread,
+          metrics: metrics,
+          viewport: viewport,
+        );
+        expect(overviewFrame.worldCenter, metrics.contentBounds.center);
+        expect(overviewFrame.scale, lessThan(1.0));
+
+        final batchFrame = computeStepCameraFrame(
+          step: batchStep,
+          board: spread,
+          metrics: metrics,
+          viewport: viewport,
+        );
+        final expectedMid = Offset(
+          (metrics.centerOf(const HexCoord(0, 0)).dx +
+                  metrics.centerOf(const HexCoord(6, 0)).dx) /
+              2,
+          (metrics.centerOf(const HexCoord(0, 0)).dy +
+                  metrics.centerOf(const HexCoord(6, 0)).dy) /
+              2,
+        );
+        expect(batchFrame.worldCenter.dx, closeTo(expectedMid.dx, 0.5));
+        expect(batchFrame.worldCenter.dy, closeTo(expectedMid.dy, 0.5));
+        expect(batchFrame.scale, lessThan(1.0));
+
+        // Moving nodes after compiling steps tracks live coordinates instead of stale cameraTargetQ/R.
+        final moved = spread.copyWith(
+          nodes: [
+            nodes[0].copyWith(hexQ: 10, hexR: 4),
+            nodes[1].copyWith(hexQ: 12, hexR: 4),
+            nodes[2],
+          ],
+        );
+        final movedMetrics = EvidenceWorldMetrics.fromSnapshot(moved);
+        final movedBatchFrame = computeStepCameraFrame(
+          step: batchStep,
+          board: moved,
+          metrics: movedMetrics,
+          viewport: viewport,
+        );
+        final staleCenter = movedMetrics.centerOf(
+          HexCoord(batchStep.cameraTargetQ!.round(), batchStep.cameraTargetR!.round()),
+        );
+        expect(
+          (movedBatchFrame.worldCenter - staleCenter).distance,
+          greaterThan(400.0),
+        );
+
+        // Explicit custom cameraScale override still takes precedence when authored.
+        final customOverride = batchStep.copyWith(
+          cameraTargetQ: 1.0,
+          cameraTargetR: 1.0,
+          cameraScale: 1.5,
+        );
+        final overrideFrame = computeStepCameraFrame(
+          step: customOverride,
+          board: spread,
+          metrics: metrics,
+          viewport: viewport,
+        );
+        expect(overrideFrame.scale, closeTo(1.5, 0.001));
+        expect(
+          overrideFrame.worldCenter,
+          metrics.centerOf(const HexCoord(1, 1)),
+        );
+      },
+    );
+
+    testWidgets(
+      'Manual -> Clean, Auto dwelling -> Clean, and initialMode: auto all auto-advance without stalling',
+      (tester) async {
+        tester.view.physicalSize = const Size(960, 720);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final store = MemoryUserStore();
+        final snap = _buildPlaybackBoard(boardId: 'eb_clean_advance');
+        await store.saveEvidenceBoardSnapshot(snap);
+
+        // 1. Manual -> Clean auto-advances
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            disableAnimations: true,
+            home: EvidenceBoardPage(boardId: snap.board.id),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('dock-play-btn')));
+        await tester.pumpAndSettle();
+
+        var overlayState = tester.state<EvidencePlaybackOverlayState>(
+          find.byType(EvidencePlaybackOverlay),
+        );
+        expect(overlayState.engine.mode, EvidencePlaybackMode.manual);
+        expect(overlayState.engine.currentStepIndex, 0);
+
+        await tester.tap(find.text('纯净录屏'));
+        await tester.pump();
+        expect(overlayState.engine.mode, EvidencePlaybackMode.clean);
+        expect(overlayState.engine.isPlaying, isTrue);
+
+        // Advance past step 0 dwell duration; step index must advance.
+        await tester.pump(const Duration(seconds: 6));
+        expect(overlayState.engine.currentStepIndex, greaterThanOrEqualTo(1));
+
+        // 2. Auto (while dwelling at controller.value == 1.0) -> Clean auto-advances
+        overlayState.engine.goToStep(0, animateCamera: false, playPrimitive: false);
+        overlayState.engine.setMode(EvidencePlaybackMode.auto);
+        await tester.pump();
+        expect(overlayState.engine.primitiveProgress, 1.0);
+        expect(overlayState.engine.isPlaying, isTrue);
+
+        overlayState.engine.setMode(EvidencePlaybackMode.clean);
+        await tester.pump();
+        expect(overlayState.engine.isPlaying, isTrue);
+        await tester.pump(const Duration(seconds: 6));
+        expect(overlayState.engine.currentStepIndex, greaterThanOrEqualTo(1));
+
+        // 3. Launching EvidencePlaybackOverlay directly with initialMode: auto auto-advances
+        final camera = HexGraphCameraController();
+        addTearDown(camera.dispose);
+        final metrics = EvidenceWorldMetrics.fromSnapshot(snap);
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            disableAnimations: true,
+            home: Scaffold(
+              body: EvidencePlaybackOverlay(
+                boardState: EvidenceBoardState(snapshot: snap),
+                camera: camera,
+                metrics: metrics,
+                initialMode: EvidencePlaybackMode.auto,
+                onExitPlayback: () {},
+                onVisualStateChanged: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        overlayState = tester.state<EvidencePlaybackOverlayState>(
+          find.byType(EvidencePlaybackOverlay),
+        );
+        expect(overlayState.engine.mode, EvidencePlaybackMode.auto);
+        expect(overlayState.engine.isPlaying, isTrue);
+        expect(overlayState.engine.currentStepIndex, 0);
+
+        await tester.pump(const Duration(seconds: 6));
+        expect(overlayState.engine.currentStepIndex, greaterThanOrEqualTo(1));
+      },
+    );
+
+    testWidgets(
+      'showEvidenceShareSheet displays Saved to My Materials toast on outer mounted page context after sheet pops',
+      (tester) async {
+        final store = MemoryUserStore();
+        final snap = _buildPlaybackBoard(boardId: 'eb_share_toast');
+        await store.saveEvidenceBoardSnapshot(snap);
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            home: Scaffold(
+              body: Consumer(
+                builder: (pageCtx, ref, _) => Center(
+                  child: GestureDetector(
+                    key: const ValueKey('open-share-sheet-btn'),
+                    onTap: () => showEvidenceShareSheet(
+                      pageCtx,
+                      snapshot: snap,
+                      onSaveMarkdownToMaterials: (ctx, s, md) async {
+                        // Delay past sheet close animation so popped sheet context
+                        // would be unmounted if shadowed.
+                        await Future<void>.delayed(
+                          const Duration(milliseconds: 350),
+                        );
+                        if (!ctx.mounted) return;
+                        await saveEvidenceMarkdownToMaterials(ctx, ref, s, md);
+                      },
+                    ),
+                    child: const Text('OPEN SHARE'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('open-share-sheet-btn')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('share-save-to-materials')));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        final materials = await store.materials();
+        expect(materials, hasLength(1));
+        expect(find.text('已保存结构化大纲到“我的资料”'), findsOneWidget);
+
+        // Drain toast timer cleanly.
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'Step Filmstrip reorder and add step immediately target the moved/added step in engine',
+      (tester) async {
+        tester.view.physicalSize = const Size(960, 720);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final store = MemoryUserStore();
+        final snap = _buildPlaybackBoard(boardId: 'eb_filmstrip_sync');
+        await store.saveEvidenceBoardSnapshot(snap);
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            disableAnimations: true,
+            home: EvidenceBoardPage(boardId: snap.board.id),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('dock-play-btn')));
+        await tester.pumpAndSettle();
+
+        final overlayState = tester.state<EvidencePlaybackOverlayState>(
+          find.byType(EvidencePlaybackOverlay),
+        );
+        final originalStep0Id = overlayState.engine.steps[0].id;
+        final initialCount = overlayState.engine.stepCount;
+
+        // Open Step Filmstrip
+        await tester.tap(find.byKey(const ValueKey('playback-filmstrip-toggle')));
+        await tester.pumpAndSettle();
+
+        // Move step 0 -> step 1: engine must immediately select moved step at index 1.
+        await tester.tap(find.byKey(const ValueKey('filmstrip-move-down')));
+        await tester.pump();
+        expect(overlayState.engine.currentStepIndex, 1);
+        expect(overlayState.engine.currentStep?.id, originalStep0Id);
+        await tester.pumpAndSettle();
+
+        // Add a new step: engine must immediately include and target the new step.
+        await tester.tap(find.byKey(const ValueKey('filmstrip-add-step')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('step-editor-save')));
+        await tester.pump();
+        expect(overlayState.engine.stepCount, initialCount + 1);
+        expect(overlayState.engine.currentStepIndex, initialCount);
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'openEvidenceNodeSource awaits MaterialReaderPage route pop before resolving',
+      (tester) async {
+        final store = MemoryUserStore();
+        final matNode = EvidenceNode(
+          id: 'n_mat',
+          boardId: 'eb_mat',
+          kind: EvidenceNodeKind.quote,
+          title: '引用资料',
+          ref: 'material:personal/doc_1@v1:0-1',
+          lineStart: 0,
+          lineEnd: 1,
+          createdAt: DateTime(2026, 12, 26),
+        );
+
+        var completed = false;
+        late BuildContext capturedCtx;
+        late WidgetRef capturedRef;
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            store: store,
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) {
+                  capturedCtx = context;
+                  capturedRef = ref;
+                  return const Center(child: Text('HOST'));
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final future = openEvidenceNodeSource(
+          capturedCtx,
+          capturedRef,
+          matNode,
+        ).then((_) => completed = true);
+
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.byType(MaterialReaderPage), findsOneWidget);
+        expect(completed, isFalse);
+
+        Navigator.of(capturedCtx).pop();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await future;
+        expect(completed, isTrue);
       },
     );
   });

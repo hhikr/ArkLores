@@ -114,10 +114,14 @@ Future<void> openEvidenceNodeSource(
   // Wiki citation ref: `wiki:<site>:<page>@<ver>:<pStart>-<pEnd>`
   if (trimmedRef.startsWith('wiki:')) {
     final parsed = _parseRangeRef(trimmedRef, node.lineStart, node.lineEnd);
-    showCitedWiki(
+    await showAppSheet<void>(
       context,
-      parsed.pageId,
-      CitedRange(parsed.start, parsed.end),
+      (_) => PlainSheet(
+        child: WikiCitationSheet(
+          pageId: parsed.pageId,
+          range: CitedRange(parsed.start, parsed.end),
+        ),
+      ),
     );
     return;
   }
@@ -125,7 +129,16 @@ Future<void> openEvidenceNodeSource(
   // Material citation ref: `material:<docId>@<ver>:<pStart>-<pEnd>`
   if (trimmedRef.startsWith('material:')) {
     final parsed = _parseRangeRef(trimmedRef, node.lineStart, node.lineEnd);
-    openCitedMaterial(context, parsed.pageId, parsed.start, parsed.end);
+    await Navigator.of(context).push(
+      smoothPageRoute<void>(
+        frosted: true,
+        builder: (_) => MaterialReaderPage(
+          pageId: parsed.pageId,
+          start: parsed.start,
+          end: parsed.end,
+        ),
+      ),
+    );
     return;
   }
 

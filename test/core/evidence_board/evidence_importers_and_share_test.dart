@@ -316,6 +316,12 @@ void main() {
           '{"schema_version": 1, "board": {}, "steps": [{"target_node_ids": "n1"}]}',
           '{"schema_version": 1, "board": {}, "steps": [{"target_node_ids": [123]}]}',
           '{"schema_version": 1, "board": {}, "steps": [{"target_edge_ids": {"a": 1}}]}',
+          // Extreme hex coordinates that could overflow axial/hull geometry
+          '{"schema_version": 1, "board": {}, "nodes": [{"hex_q": 1e308, "hex_r": 0}]}',
+          '{"schema_version": 1, "board": {}, "nodes": [{"hex_q": 0, "hex_r": -999999}]}',
+          '{"schema_version": 1, "board": {}, "clusters": [{"hex_q": 50000, "hex_r": 0}]}',
+          '{"schema_version": 1, "board": {}, "steps": [{"camera_target_q": 1e308, "camera_target_r": 0}]}',
+          '{"schema_version": 1, "board": {}, "steps": [{"camera_target_q": 0, "camera_target_r": -50000}]}',
         ];
 
         for (final payload in badPayloads) {

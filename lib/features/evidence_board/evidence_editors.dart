@@ -1408,7 +1408,7 @@ Future<void> showEvidenceShareSheet(
   return showAppSheet<void>(
     context,
     (ctx) => Consumer(
-      builder: (context, ref, _) {
+      builder: (sheetContext, ref, _) {
         final theme = ref.watch(themeProvider);
         return SheetFrame(
           title: '导出与分享证据板',
@@ -1423,19 +1423,23 @@ Future<void> showEvidenceShareSheet(
                 await Clipboard.setData(ClipboardData(text: md));
                 if (!ctx.mounted) return;
                 Navigator.of(ctx).pop();
-                showToast(context, '已复制结构化 Markdown 到剪贴板');
+                if (context.mounted) {
+                  showToast(context, '已复制结构化 Markdown 到剪贴板');
+                }
               },
             ),
             if (onSaveMarkdownToMaterials != null)
               ActionRow(
                 key: const ValueKey('share-save-to-materials'),
-                label: evidenceL10n(context).evidenceSaveToMaterials,
+                label: evidenceL10n(sheetContext).evidenceSaveToMaterials,
                 description: '沉淀为个人考据文档，可开启向量检索参与后续 AI 问答。',
                 icon: Icons.library_books_sharp,
                 onTap: () async {
                   final md = exportBoardToMarkdown(snapshot);
                   Navigator.of(ctx).pop();
-                  await onSaveMarkdownToMaterials(context, snapshot, md);
+                  if (context.mounted) {
+                    await onSaveMarkdownToMaterials(context, snapshot, md);
+                  }
                 },
               ),
             ActionRow(
@@ -1447,7 +1451,9 @@ Future<void> showEvidenceShareSheet(
                 await Clipboard.setData(ClipboardData(text: jsonText));
                 if (!ctx.mounted) return;
                 Navigator.of(ctx).pop();
-                showToast(context, '已复制 .arkboard.json 到剪贴板');
+                if (context.mounted) {
+                  showToast(context, '已复制 .arkboard.json 到剪贴板');
+                }
               },
             ),
             Padding(

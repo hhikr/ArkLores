@@ -95,8 +95,29 @@ EvidenceCameraFrame computeStepCameraFrame({
   final safeW = math.max(180.0, viewport.width - 48.0);
   final safeH = math.max(180.0, viewport.height - bottomReserve - 72.0);
 
-  // Explicit step camera override when author saved custom coordinates.
-  if (step.cameraTargetQ != null && step.cameraTargetR != null) {
+  final hasExplicitCoords =
+      step.cameraTargetQ != null && step.cameraTargetR != null;
+  final hasTargets =
+      step.targetNodeIds.isNotEmpty || step.targetEdgeIds.isNotEmpty;
+
+  // Overview pull-back frames the entire placed board unless an explicit
+  // custom camera scale + coordinates override was authored.
+  if (step.action == EvidenceStepAction.overview &&
+      !(hasExplicitCoords && step.cameraScale != null)) {
+    final content = metrics.contentBounds;
+    final fit = math
+        .min(
+          safeW / math.max(1.0, content.width),
+          safeH / math.max(1.0, content.height),
+        )
+        .clamp(kEvidenceMinScale, 1.05);
+    return EvidenceCameraFrame(worldCenter: content.center, scale: fit);
+  }
+
+  // Explicit step camera override when author saved a custom scale or
+  // target-less coordinates (auto-flow steps leave cameraScale null so live
+  // target bounding boxes stay accurate even after dragging or Hex Tidy).
+  if (hasExplicitCoords && (step.cameraScale != null || !hasTargets)) {
     final center = metrics.centerOf(
       HexCoord(step.cameraTargetQ!.round(), step.cameraTargetR!.round()),
     );
@@ -107,9 +128,7 @@ EvidenceCameraFrame computeStepCameraFrame({
     return EvidenceCameraFrame(worldCenter: center, scale: customScale);
   }
 
-  // Overview pull-back frames the entire placed board.
-  if (step.action == EvidenceStepAction.overview ||
-      step.targetNodeIds.isEmpty) {
+  if (!hasTargets) {
     final content = metrics.contentBounds;
     final fit = math
         .min(
@@ -528,7 +547,8 @@ class EvidencePlaybackEngine extends ChangeNotifier {
     if (_mode == nextMode) return;
     _mode = nextMode;
     _cancelAutoTimer();
-    if (nextMode == EvidencePlaybackMode.auto) {
+    if (nextMode == EvidencePlaybackMode.auto ||
+        nextMode == EvidencePlaybackMode.clean) {
       _isPlaying = true;
       if (_steps.isNotEmpty) {
         if (_controller.value >= 1.0) {

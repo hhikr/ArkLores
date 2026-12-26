@@ -80,6 +80,7 @@ class EvidenceBoardsNotifier extends AsyncNotifier<List<EvidenceBoardSummary>> {
     final store = await ref.read(userDataStoreProvider.future);
     await store.saveEvidenceBoardSnapshot(snapshot);
     await refresh();
+    _invalidateRefsForNodes(snapshot.nodes);
     return snapshot;
   }
 
@@ -154,13 +155,28 @@ class EvidenceBoardsNotifier extends AsyncNotifier<List<EvidenceBoardSummary>> {
       ),
     );
     await refresh();
+    _invalidateRefsForNodes(existing.nodes);
   }
 
   /// Permanently deletes a board and all its clusters/nodes/edges/steps.
   Future<void> deleteBoard(String boardId) async {
     final store = await ref.read(userDataStoreProvider.future);
+    final existing = await store.loadEvidenceBoard(boardId);
     await store.deleteEvidenceBoard(boardId);
     await refresh();
+    if (existing != null) {
+      _invalidateRefsForNodes(existing.nodes);
+    }
+  }
+
+  void _invalidateRefsForNodes(Iterable<EvidenceNode> nodes) {
+    final refs = {
+      for (final n in nodes)
+        if (n.ref.trim().isNotEmpty) n.ref.trim(),
+    };
+    for (final sourceRef in refs) {
+      ref.invalidate(boardNodesByRefProvider(sourceRef));
+    }
   }
 
   /// Appends a captured node to [boardId] (typically into the Unplaced Tray
@@ -410,13 +426,59 @@ class EvidenceBoardController
     }
 
     state = AsyncValue.data(_buildState(stamped, previous: currentState));
-    await _persistSnapshot(stamped);
+    await _persistSnapshot(stamped, previous: currentState.snapshot);
   }
 
-  Future<void> _persistSnapshot(EvidenceBoardSnapshot snapshot) async {
+  Future<void> _persistSnapshot(
+    EvidenceBoardSnapshot snapshot, {
+    EvidenceBoardSnapshot? previous,
+  }) async {
     final store = await ref.read(userDataStoreProvider.future);
     await store.saveEvidenceBoardSnapshot(snapshot);
     ref.invalidate(evidenceBoardsProvider);
+    for (final sourceRef in _affectedSourceRefs(snapshot, previous)) {
+      ref.invalidate(boardNodesByRefProvider(sourceRef));
+    }
+  }
+
+  Set<String> _affectedSourceRefs(
+    EvidenceBoardSnapshot next,
+    EvidenceBoardSnapshot? previous,
+  ) {
+    if (previous == null || previous.board.title != next.board.title) {
+      return {
+        for (final n in next.nodes)
+          if (n.ref.trim().isNotEmpty) n.ref.trim(),
+        if (previous != null)
+          for (final n in previous.nodes)
+            if (n.ref.trim().isNotEmpty) n.ref.trim(),
+      };
+    }
+    final prevById = previous.nodesById;
+    final nextById = next.nodesById;
+    final affected = <String>{};
+    for (final n in next.nodes) {
+      final old = prevById[n.id];
+      if (old == null ||
+          old.ref.trim() != n.ref.trim() ||
+          old.title != n.title ||
+          old.lineStart != n.lineStart ||
+          old.lineEnd != n.lineEnd ||
+          old.snippet != n.snippet ||
+          old.kind != n.kind ||
+          old.verdict != n.verdict) {
+        if (n.ref.trim().isNotEmpty) affected.add(n.ref.trim());
+        if (old != null && old.ref.trim().isNotEmpty) {
+          affected.add(old.ref.trim());
+        }
+      }
+    }
+    for (final old in previous.nodes) {
+      if (!nextById.containsKey(old.id) && old.ref.trim().isNotEmpty) {
+        affected.add(old.ref.trim());
+      }
+    }
+    return affected;
   }
 
   // ─── Undo / Redo ────────────────────────────────────────────────
@@ -434,7 +496,7 @@ class EvidenceBoardController
 
     state =
         AsyncValue.data(_buildState(previousSnapshot, previous: currentState));
-    await _persistSnapshot(previousSnapshot);
+    await _persistSnapshot(previousSnapshot, previous: currentState.snapshot);
     return true;
   }
 
@@ -450,7 +512,7 @@ class EvidenceBoardController
     }
 
     state = AsyncValue.data(_buildState(nextSnapshot, previous: currentState));
-    await _persistSnapshot(nextSnapshot);
+    await _persistSnapshot(nextSnapshot, previous: currentState.snapshot);
     return true;
   }
 
@@ -648,19 +710,37 @@ class EvidenceBoardController
             e,
       ];
       final keptEdgeIds = {for (final e in keptEdges) e.id};
-      final keptSteps = [
-        for (final s in snap.steps)
+      final keptSteps = <EvidenceStep>[];
+      for (final s in snap.steps) {
+        final hadTargets =
+            s.targetNodeIds.isNotEmpty || s.targetEdgeIds.isNotEmpty;
+        final nextTargetNodes = [
+          for (final id in s.targetNodeIds)
+            if (!nodeIds.contains(id)) id,
+        ];
+        final nextTargetEdges = [
+          for (final id in s.targetEdgeIds)
+            if (keptEdgeIds.contains(id)) id,
+        ];
+        if (s.action != EvidenceStepAction.overview &&
+            hadTargets &&
+            nextTargetNodes.isEmpty &&
+            nextTargetEdges.isEmpty) {
+          continue;
+        }
+        keptSteps.add(
           s.copyWith(
-            targetNodeIds: [
-              for (final id in s.targetNodeIds)
-                if (!nodeIds.contains(id)) id,
-            ],
-            targetEdgeIds: [
-              for (final id in s.targetEdgeIds)
-                if (keptEdgeIds.contains(id)) id,
-            ],
+            stepIndex: keptSteps.length,
+            targetNodeIds: nextTargetNodes,
+            targetEdgeIds: nextTargetEdges,
+            transformFromId: nodeIds.contains(s.transformFromId)
+                ? null
+                : s.transformFromId,
+            transformToId:
+                nodeIds.contains(s.transformToId) ? null : s.transformToId,
           ),
-      ];
+        );
+      }
       return snap.copyWith(
         nodes: keptNodes,
         edges: keptEdges,
@@ -761,12 +841,15 @@ class EvidenceBoardController
       (snap) => snap.copyWith(
         edges: [
           for (final e in snap.edges)
-            e.id == edgeId
-                ? e.copyWith(
-                    fromNodeId: e.toNodeId,
-                    toNodeId: e.fromNodeId,
-                  )
-                : e,
+            if (e.id == edgeId)
+              e.copyWith(
+                fromNodeId: e.toNodeId,
+                toNodeId: e.fromNodeId,
+                isGrounded: e.kind != EvidenceEdgeKind.hypothesis &&
+                    (snap.nodeById(e.toNodeId)?.hasSource ?? false),
+              )
+            else
+              e,
         ],
       ),
     );
